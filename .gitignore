@@ -1,0 +1,6 @@
+node_modules
+*.local
+backup*.json
+financas-*.json
+src/lib/__tests__/fixture.json
+src/lib/__tests__/regras-reais.test.ts
