@@ -95,7 +95,7 @@ export function Insights({ params }: { params: URLSearchParams }) {
         {dia ? <div class="cal-detalhe">
           <div class="destaque-topo"><strong>{dataCurta(dia)}</strong>{pd.get(dia) ? <span><V v={pd.get(dia)!} sinal="−" /></span> : null}</div>
           {doDia.length ? <div class="sem-pad">{doDia.map((l) => <LinhaLanc l={l} semData />)}</div> : <p class="cinza pequeno">Nada lançado neste dia.</p>}
-        </div> : <p class="pequeno cinza">Toque num dia para ver o que saiu. Quanto mais forte a cor, mais gasto.</p>}
+        </div> : null}
       </section>
 
       {pc.total > 0 ? <section class="cartao">
@@ -137,7 +137,6 @@ export function Insights({ params }: { params: URLSearchParams }) {
 
       {proj.some((x) => x.renda > 0) && <section class="cartao">
         <h3 class="titulo-bloco">Projeção dos próximos 12 meses</h3>
-        <p class="pequeno cinza">Toque no gráfico para ver cada mês.</p>
         <AreaEmpilhada rotulos={proj.map((x) => mesCurto(x.M))} series={[
           { nome: 'Contas', cor: CORES_CAIXINHA.contas, valores: proj.map((x) => r2(Math.min(x.contas, x.renda + x.extras))) },
           { nome: 'Minhas coisas', cor: CORES_CAIXINHA.minhas, valores: proj.map((x) => x.minhas) },

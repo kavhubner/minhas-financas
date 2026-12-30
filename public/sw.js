@@ -1,5 +1,5 @@
 // Guarda o app no aparelho para abrir sem internet. Os dados nunca passam por aqui.
-const CACHE = 'minhas-financas-v3';
+const CACHE = 'minhas-financas-v4';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icone-192.png'])).then(() => self.skipWaiting()));
 });

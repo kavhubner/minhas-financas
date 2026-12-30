@@ -1,31 +1,27 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { Eye, EyeOff, CircleAlert, TriangleAlert, ChevronRight, ChevronDown, RefreshCw, ShoppingCart, UtensilsCrossed } from 'lucide-preact';
+import { Eye, EyeOff, CircleAlert, ChevronRight, Plus, RefreshCw, Wallet, CalendarCheck, ChartColumn } from 'lucide-preact';
 import { useEstado, setPrefs, mudarMes, hoje } from '../store';
-import { V, Sheet, Barra, Segmentos, InputDinheiro, Campo, Chips, emit, navegar, toast, Vazio } from '../ui/base';
+import { V, Sheet, Segmentos, InputDinheiro, Campo, Chips, emit, navegar, toast, Vazio } from '../ui/base';
 import { IconeCategoria } from '../ui/icones';
 import { editar } from './cadastros';
-import { exportarBackup } from './Ajustes';
-import { LinhaConta, PagarSheet } from './Contas';
 import { ajustarSaldo, atualizarVale, separarNaCaixinha } from '../acoes';
 import {
-  saldoBanco, saldoTotal, saldoPrevisto, saldoCaixinha, possoGastar, alertas, verificarGasto, gastosDoMes, porCategoria,
-  depositadoNoMes, periodo, bancosDe, contasPendentes, correntes, semMetodo, vales, type Conta, type Veredito,
+  saldoBanco, saldoTotal, saldoPrevisto, fatura, faturaAberta, faturasEmAberto, possoGastar, alertas, verificarGasto, gastosDoMes, porCategoria,
+  depositadoNoMes, periodo, bancosDe, contasPendentes, correntes, semMetodo, vales, type Veredito,
 } from '../lib/motor';
 import { mesAtual, ymDe } from '../lib/calendario';
-import { dataCurta, dataLonga, ddmm, diaSemana, nomeMes, pct, r2 } from '../lib/formato';
-import { cat, CORES_CAIXINHA } from '../lib/categorias';
+import { dataCurta, dataLonga, ddmm, diaSemana, nomeMes, r2 } from '../lib/formato';
+import { CORES_CAIXINHA } from '../lib/categorias';
 import type { Banco, CaixinhaId } from '../lib/tipos';
 
 export function Inicio() {
   const { dados: d, prefs, ultimoBackupEm } = useEstado();
   const h = hoje();
-  const M = mesAtual(h);
   const [banco, setBanco] = useState<Banco | null>(null);
+  const [livre, setLivre] = useState(false);
   const [verif, setVerif] = useState(false);
   const [ajuste, setAjuste] = useState(false);
-  const [pagar, setPagar] = useState<Conta | null>(null);
-  const [conta, setConta] = useState(false);
 
   if (!d.bancos.length) return (
     <div class="tela">
@@ -38,18 +34,14 @@ export function Inicio() {
   );
 
   const g = possoGastar(d, h);
-  const p = g.plano;
-  const al = alertas(d, h, ultimoBackupEm);
   const mesCal = ymDe(h);
-  const pc = porCategoria(gastosDoMes(d, mesCal));
-  const reserva = saldoCaixinha(d, 'reserva'), desejos = saldoCaixinha(d, 'desejos');
+  const gastos = porCategoria(gastosDoMes(d, mesCal)).total;
   const pendentes = contasPendentes(d, h).filter((c) => c.tipo === 'saida');
-  const usaMetodo = !semMetodo(d, p.comDivida) || p.ajustado;
+  const totalContas = pendentes.reduce((a, c) => a + c.valor, 0);
+  const atrasadas = pendentes.filter((c) => c.vencimento < h).length;
+  const desejos = d.desejos.filter((x) => !x.realizadoEm).sort((a, b) => a.ordem - b.ordem);
   const negativo = g.previstoFim < 0;
-  const vs = vales(d);
-  const t = g.teto;
-  const usado = t ? t.fixo + t.compras : 0;
-  const conferido = Object.values(d.conferido ?? {}).sort().at(-1);
+  const urgentes = alertas(d, h, ultimoBackupEm).filter((a) => a.nivel === 'nao' && !/venceu/.test(a.texto));
 
   return (
     <div class="tela">
@@ -59,77 +51,40 @@ export function Inicio() {
         </button>
       </Topo>
 
-      <section class={'heroi' + (negativo ? ' negativo' : '')} aria-label="Quanto posso gastar">
-        <span>{negativo ? 'Falta para pagar as contas' : `Livre para gastar até ${ddmm(g.fim)}`}</span>
-        <strong class="heroi-valor"><V v={negativo ? -g.previstoFim : g.debito} /></strong>
-        {!negativo && <span class="heroi-dia">cerca de <V v={g.porDia} /> por dia, por {g.diasRestantes} {g.diasRestantes === 1 ? 'dia' : 'dias'}</span>}
-        <button class="heroi-conta" aria-expanded={conta} onClick={() => setConta(!conta)}>De onde vem esse número <ChevronDown size={16} style={{ transform: conta ? 'rotate(180deg)' : '' }} /></button>
-        {conta && <dl class="heroi-linhas">
-          <div><dt>Tenho nas contas</dt><dd><V v={g.tenho} /></dd></div>
-          {g.aReceber > 0 && <div><dt>Ainda vai entrar</dt><dd><V v={g.aReceber} sinal="+" /></dd></div>}
-          <div><dt>Contas que faltam pagar</dt><dd><V v={g.aPagar} sinal="−" /></dd></div>
-          {g.guardar > 0 && <div><dt>Para guardar</dt><dd><V v={g.guardar} sinal="−" /></dd></div>}
-        </dl>}
-        <button class="heroi-btn" onClick={() => setVerif(true)}>Posso gastar?</button>
+      <section aria-label="Contas e cartões">
+        <span class="rotulo">Saldo total</span>
+        <div class="numero-grande"><V v={saldoTotal(d)} /></div>
+        <div class="carrossel">
+          {bancosDe(d).map((b) => <CardConta cor={b.cor} nome={b.nome} tipo={b.tipo === 'poupanca' ? 'Poupança' : 'Conta'} valor={saldoBanco(d, b)} onClick={() => setBanco(b)} />)}
+          {d.cartoes.map((c) => {
+            const Fa = faturaAberta(c, h);
+            const f = faturasEmAberto(d, c, h).find((x) => x.F < Fa) ?? fatura(d, c, Fa);
+            const cor = d.bancos.find((b) => b.id === c.bancoId)?.cor ?? '#3F3F46';
+            return <CardConta cor={`color-mix(in srgb, ${cor} 45%, #18181B)`} nome={c.nome} tipo={`Fatura de ${nomeMes(f.F).toLowerCase()}`} valor={f.valor} onClick={() => navegar('/cartao')} />;
+          })}
+          {vales(d).map((b) => <CardConta cor={b.cor} nome={b.nome} tipo="Vale" valor={saldoBanco(d, b)} onClick={() => setBanco(b)} />)}
+          <button class="cartao-banco novo" onClick={() => editar('bancos')} aria-label="Adicionar conta"><Plus size={24} /></button>
+        </div>
       </section>
 
-      {al.length > 0 && <section aria-label="Avisos" class="pilha">
-        {al.map((a) => (
-          <div class={'alerta ' + a.nivel}>
-            {a.nivel === 'nao' ? <CircleAlert size={20} /> : <TriangleAlert size={20} />}
-            <span>{a.texto}</span>
-            {a.acao === 'backup' && <button class="link" onClick={() => exportarBackup(d)}>Exportar agora</button>}
-            {a.acao === 'lancamentos' && <button class="link" onClick={() => navegar('/contas')}>Ver</button>}
-            {a.acao === 'ajustar' && <button class="link" onClick={() => setAjuste(true)}>Ajustar</button>}
-          </div>
-        ))}
-      </section>}
+      {urgentes.map((a) => <button class={'alerta ' + a.nivel} onClick={() => navegar('/contas')}><CircleAlert size={20} /><span>{a.texto}</span></button>)}
 
-      <section class="cartao sem-pad" aria-label="Próximas contas">
-        <div class="destaque-topo pad"><h3 class="titulo-bloco">Próximas contas</h3><button class="link" onClick={() => navegar('/contas')}>{pendentes.length > 3 ? `Ver todas (${pendentes.length})` : 'Ver contas'}</button></div>
-        {pendentes.length === 0 && <p class="cinza pad">Nenhuma conta para pagar agora. 🎉</p>}
-        {pendentes.slice(0, 3).map((c) => <LinhaConta key={c.chave} c={c} onPagar={setPagar} onAbrir={() => navegar('/contas')} />)}
+      <div class="botoes-inicio">
+        <Bloco I={Wallet} nome={negativo ? 'Falta para as contas' : 'Livre para gastar'} valor={negativo ? -g.previstoFim : g.debito} nota={negativo ? undefined : `até ${ddmm(g.fim)}`} alerta={negativo} onClick={() => setLivre(true)} />
+        <Bloco I={CalendarCheck} nome="Próximas contas" valor={totalContas} nota={atrasadas ? `${atrasadas} ${atrasadas === 1 ? 'atrasada' : 'atrasadas'}` : pendentes.length ? `${pendentes.length} a pagar` : 'tudo pago'} alerta={atrasadas > 0} onClick={() => navegar('/contas')} />
+        <Bloco I={ChartColumn} nome={`Gastos de ${nomeMes(mesCal).toLowerCase()}`} valor={gastos} nota="ver gráficos" onClick={() => navegar('/insights')} />
+        <Bloco I={RefreshCw} nome="Atualizar" nota="extratos e vales" onClick={() => navegar('/atualizar')} />
+      </div>
+
+      <section class="cartao sem-pad" aria-label="Lista de desejos">
+        <button class="linha-lista clicavel titulo-link" onClick={() => navegar('/desejos')}><span class="ll-meio"><strong>Lista de desejos</strong></span><span class="cinza pequeno">{desejos.length}</span><ChevronRight size={18} class="cinza" /></button>
+        <div class="desejos-faixa">
+          {desejos.map((x) => <button class="desejo-mini" onClick={() => navegar('/desejos/' + x.id)}><span aria-hidden="true">{x.emoji ?? '✨'}</span><strong>{x.nome}</strong><small><V v={x.valor} /></small></button>)}
+          {!desejos.length && <button class="btn secundario" onClick={() => navegar('/desejos')}><Plus size={18} /> Novo desejo</button>}
+        </div>
       </section>
 
-      <section class="cartao sem-pad" aria-label="Meu dinheiro">
-        <div class="destaque-topo pad"><h3 class="titulo-bloco">Meu dinheiro</h3><strong><V v={saldoTotal(d)} /></strong></div>
-        {bancosDe(d).map((b) => <LinhaSaldo b={b} onClick={() => setBanco(b)} />)}
-        {(reserva !== 0 || desejos !== 0) && <p class="pequeno cinza pad">Separado: Reserva <V v={reserva} /> e Desejos <V v={desejos} />.</p>}
-        {vs.length > 0 && <>
-          <div class="destaque-topo pad divisor"><h3 class="titulo-bloco">Vales</h3><strong><V v={vs.reduce((a, b) => a + saldoBanco(d, b), 0)} /></strong></div>
-          {vs.map((b) => <LinhaSaldo b={b} onClick={() => setBanco(b)} />)}
-        </>}
-        <button class="linha-atualizar" onClick={() => navegar('/atualizar')}><RefreshCw size={16} /><span>{conferido ? `Conferido com o banco até ${ddmm(conferido)}` : 'Atualize com o extrato do banco'}</span><strong>Atualizar</strong></button>
-      </section>
-
-      {t && <button class="cartao cartao-resumo" onClick={() => navegar('/cartao')} aria-label="Ver cartão">
-        <div class="destaque-topo"><h3 class="titulo-bloco">{t.cartao.nome}</h3><ChevronRight size={18} class="cinza" /></div>
-        <div class="destaque-topo"><span class="cinza pequeno">Fatura de {nomeMes(t.Fa).toLowerCase()} até agora</span><strong><V v={usado} /></strong></div>
-        {t.teto > 0 && <><Barra v={usado / t.teto} cor={usado > t.teto ? 'var(--nao)' : 'var(--minhas)'} />
-          <span class="pequeno cinza">{t.espaco! > 0 ? <>Ainda pode gastar <strong class="forte"><V v={g.credito} /></strong> do teto de <V v={t.teto} /></> : <>Já passou do teto de <V v={t.teto} /></>}</span></>}
-      </button>}
-
-      {usaMetodo && <section class="cartao" aria-label="Plano do mês">
-        <div class="destaque-topo"><h3 class="titulo-bloco">Plano de {nomeMes(M).toLowerCase()}</h3><button class="link" onClick={() => setAjuste(true)}>Ajustar este mês</button></div>
-        <LinhaPlano nome="Entrou" valor={p.renda + p.extras} />
-        <LinhaPlano nome="Contas" valor={p.contas} cor={CORES_CAIXINHA.contas} />
-        <LinhaPlano nome="Minhas coisas" valor={p.minhas} cor={CORES_CAIXINHA.minhas} alvo={p.alvo.minhas} />
-        <LinhaPlano nome="Reserva" valor={p.reserva} cor={CORES_CAIXINHA.reserva} alvo={p.alvo.reserva} feito={depositadoNoMes(d, 'reserva', M)} cx="reserva" />
-        <LinhaPlano nome="Desejos" valor={p.desejos} cor={CORES_CAIXINHA.desejos} alvo={p.alvo.desejos} feito={depositadoNoMes(d, 'desejos', M)} cx="desejos" />
-        {p.deficit > 0 && <p class="pequeno nao-txt">As contas passam do que entrou em <V v={p.deficit} />.</p>}
-        {p.ajustado && <p class="pequeno cinza">Valores ajustados só para este mês.</p>}
-      </section>}
-
-      {pc.total > 0 && <section class="cartao" aria-label="Gastos do mês">
-        <div class="destaque-topo"><h3 class="titulo-bloco">Gastos de {nomeMes(mesCal).toLowerCase()}</h3><button class="link" onClick={() => navegar('/insights')}>Ver mais</button></div>
-        <strong class="numero-medio"><V v={pc.total} /></strong>
-        <div class="barra-dividida" aria-hidden="true">{pc.itens.map((i) => <span style={{ flex: i.valor, background: cat(i.categoria).cor }} />)}</div>
-        <div>{pc.itens.slice(0, 4).map((i) => (
-          <button class="linha-lista compacta clicavel" onClick={() => navegar(`/extrato?mes=${mesCal}&cat=${i.categoria}`)}><IconeCategoria id={i.categoria} tam={30} /><span class="ll-meio"><strong>{cat(i.categoria).nome}</strong></span><span class="cinza pequeno">{pct(i.pct * 100)}</span><span class="ll-valor"><V v={i.valor} /></span></button>
-        ))}</div>
-      </section>}
-
-      <PagarSheet conta={pagar} onFechar={() => setPagar(null)} />
+      <DetalheLivre aberto={livre} onFechar={() => setLivre(false)} onVerificar={() => { setLivre(false); setVerif(true); }} onAjustar={() => { setLivre(false); setAjuste(true); }} />
       <PainelBanco banco={banco} onFechar={() => setBanco(null)} />
       <Verificador aberto={verif} onFechar={() => setVerif(false)} />
       <AjusteMes aberto={ajuste} onFechar={() => setAjuste(false)} />
@@ -137,14 +92,56 @@ export function Inicio() {
   );
 }
 
-function LinhaSaldo({ b, onClick }: { b: Banco; onClick: () => void }) {
-  const { dados: d } = useEstado();
+function CardConta({ cor, nome, tipo, valor, onClick }: { cor: string; nome: string; tipo: string; valor: number; onClick: () => void }) {
   return (
-    <button class="linha-lista clicavel" onClick={onClick}>
-      <span class="sigla" style={{ background: b.cor }} aria-hidden="true">{b.tipo === 'vale' ? (/aliment|mercado/i.test(b.nome) ? <ShoppingCart size={18} /> : <UtensilsCrossed size={18} />) : b.nome[0]?.toUpperCase()}</span>
-      <span class="ll-meio"><strong>{b.nome}</strong><small>{b.tipo === 'poupanca' ? 'Poupança' : b.tipo === 'vale' ? 'Só para comida' : 'Conta corrente'}</small></span>
-      <span class="ll-valor"><V v={saldoBanco(d, b)} /></span><ChevronRight size={18} class="cinza" />
+    <button class="cartao-banco" style={{ '--cor': cor } as any} onClick={onClick}>
+      <span class="cb-nome">{nome}<small>{tipo}</small></span>
+      <span class="cb-saldo"><V v={valor} /></span>
     </button>
+  );
+}
+
+function Bloco({ I, nome, valor, nota, alerta, onClick }: { I: any; nome: string; valor?: number; nota?: string; alerta?: boolean; onClick: () => void }) {
+  return (
+    <button class="bloco" onClick={onClick}>
+      <span class="bloco-topo"><I size={20} /><ChevronRight size={16} /></span>
+      <span class="bloco-nome">{nome}</span>
+      {valor != null && <strong><V v={valor} /></strong>}
+      {nota && <small class={alerta ? 'nao-txt' : ''}>{nota}</small>}
+    </button>
+  );
+}
+
+/** De onde vem o "livre para gastar", com o simulador e, se ela usa, o plano do mês. */
+function DetalheLivre({ aberto, onFechar, onVerificar, onAjustar }: { aberto: boolean; onFechar: () => void; onVerificar: () => void; onAjustar: () => void }) {
+  const { dados: d } = useEstado();
+  if (!aberto) return null;
+  const h = hoje(), M = mesAtual(h);
+  const g = possoGastar(d, h), p = g.plano;
+  const linha = (nome: string, v: number, sinal?: '+' | '−') => <div class="linha-lista compacta"><span class="ll-meio"><strong>{nome}</strong></span><span class="ll-valor"><V v={v} sinal={sinal} /></span></div>;
+  return (
+    <Sheet aberto onFechar={onFechar} titulo={`Livre até ${ddmm(g.fim)}`} rodape={<button class="btn primario" onClick={onVerificar}>Posso gastar?</button>}>
+      <div class="pilha">
+        <div class={'numero-grande' + (g.previstoFim < 0 ? ' nao-txt' : '')}><V v={g.previstoFim < 0 ? g.previstoFim : g.debito} /></div>
+        <div class="cartao">
+          {linha('Nas contas', g.tenho)}
+          {g.aReceber > 0 && linha('Vai entrar', g.aReceber, '+')}
+          {linha('Contas a pagar', g.aPagar, '−')}
+          {g.guardar > 0 && linha('Para guardar', g.guardar, '−')}
+          {g.debito > 0 && linha('Por dia', g.porDia)}
+          {g.teto && linha('Livre no crédito', g.credito)}
+        </div>
+        {(!semMetodo(d, p.comDivida) || p.ajustado) && <div class="cartao">
+          <div class="destaque-topo"><h3 class="titulo-bloco">Plano de {nomeMes(M).toLowerCase()}</h3><button class="link" onClick={onAjustar}>Ajustar</button></div>
+          <LinhaPlano nome="Entrou" valor={p.renda + p.extras} />
+          <LinhaPlano nome="Contas" valor={p.contas} cor={CORES_CAIXINHA.contas} />
+          <LinhaPlano nome="Minhas coisas" valor={p.minhas} cor={CORES_CAIXINHA.minhas} alvo={p.alvo.minhas} />
+          <LinhaPlano nome="Reserva" valor={p.reserva} cor={CORES_CAIXINHA.reserva} alvo={p.alvo.reserva} feito={depositadoNoMes(d, 'reserva', M)} cx="reserva" />
+          <LinhaPlano nome="Desejos" valor={p.desejos} cor={CORES_CAIXINHA.desejos} alvo={p.alvo.desejos} feito={depositadoNoMes(d, 'desejos', M)} cx="desejos" />
+          {p.deficit > 0 && <p class="pequeno nao-txt">As contas passam do que entrou em <V v={p.deficit} />.</p>}
+        </div>}
+      </div>
+    </Sheet>
   );
 }
 

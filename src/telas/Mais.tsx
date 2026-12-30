@@ -16,7 +16,7 @@ export function Mais() {
     <div class="tela">
       <header class="topo"><h1>Mais</h1></header>
       <div class="atalhos">
-        {grande('/atualizar', RefreshCw, 'Atualizar', 'Extratos, faturas e vales', '#0F766E')}
+        {grande('/atualizar', RefreshCw, 'Atualizar', 'Extratos e vales', '#2563EB')}
         {grande('/insights', ChartColumn, 'Insights', 'Gráficos e calendário', '#7C3AED')}
         {grande('/desejos', Sparkles, 'Desejos', `${d.desejos.filter((x) => !x.realizadoEm).length} na lista`, '#DB2777')}
         {grande('/guia', BookOpen, 'Como usar', 'O passo a passo', '#B45309')}

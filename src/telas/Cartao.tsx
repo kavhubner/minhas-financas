@@ -57,10 +57,9 @@ function TelaCartao({ c, trocar }: { c: TCartao; trocar?: (id: string) => void }
         <div class={'numero-grande' + (espaco <= 0 ? ' nao-txt' : '')}><V v={espaco} /></div>
         {doMetodo && t!.teto ? <>
           <Barra v={t!.teto ? (t!.fixo + t!.compras) / t!.teto : 0} cor={espaco <= 0 ? 'var(--nao)' : 'var(--minhas)'} />
-          <p class="pequeno cinza">Teto do método <V v={t!.teto} />: <V v={t!.fixo} /> de assinaturas e parcelas + <V v={t!.compras} /> de compras nesta fatura.</p>
-          {t!.travado && <p class="pequeno atencao-txt">Assinaturas e parcelas já ocupam o teto inteiro desta fatura.</p>}
+          <p class="pequeno cinza"><V v={t!.fixo + t!.compras} /> de <V v={t!.teto} /></p>
         </> : null}
-        <p class="pequeno cinza">Limite do banco: <V v={lim.livre} /> livres de <V v={c.limite} /> · paga pelo {nomeConta(d, c.bancoId)}</p>
+        <p class="pequeno cinza">Limite livre no banco: <V v={lim.livre} /></p>
       </section>
 
       <div class="linha-botoes">
@@ -82,15 +81,14 @@ function TelaCartao({ c, trocar }: { c: TCartao; trocar?: (id: string) => void }
           {f.paga && f.pagamento && <small class="ok-txt">Paga em {dataCurta(f.pagamento.data)} pelo {nomeConta(d, f.pagamento.contaId)}</small>}
         </div>
         {!f.paga && estado !== 'futura' && <div class="linha-botoes pad">
-          {estado === 'fechada' && conta.valor > 0 && <button class="btn primario" onClick={() => setPagar(conta)}>Paguei esta fatura</button>}
-          <button class="btn secundario" onClick={() => setReal(conta)}>O banco mostra outro valor</button>
+          {estado === 'fechada' && conta.valor > 0 && <button class="btn primario" onClick={() => setPagar(conta)}>Paguei</button>}
+          <button class="btn secundario" onClick={() => setReal(conta)}>Corrigir valor</button>
         </div>}
         {itens.length === 0 ? <p class="cinza pad">Nada nesta fatura ainda.</p> : itens.map((l) => <LinhaLanc l={l} />)}
       </section>
 
       {prox.some((p) => p.valor > 0) && <section class="cartao">
         <h3 class="titulo-bloco">Próximas faturas</h3>
-        <p class="pequeno cinza">O que já está comprometido com parcelas e assinaturas.</p>
         <Barras dados={prox} destaque={Fa} teto={doMetodo ? t!.teto || undefined : undefined} cor="var(--minhas)" />
       </section>}
 

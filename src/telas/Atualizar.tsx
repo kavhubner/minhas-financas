@@ -60,7 +60,6 @@ export function Atualizar() {
       <section class="cartao centro caixa-arquivo">
         <span class="atalho-ic grande"><FileUp size={28} /></span>
         <strong>Extrato, fatura ou arquivo do Claude</strong>
-        <p class="pequeno cinza">O app lê o PDF aqui mesmo no aparelho e mostra o que é novo antes de lançar.</p>
         <button class="btn primario" disabled={lendo} onClick={() => arq.current?.click()}>{lendo ? 'Lendo...' : 'Escolher arquivo'}</button>
         <input ref={arq} type="file" accept=".pdf,.ofx,.json,application/pdf,application/json,application/x-ofx" hidden onChange={(e) => { const i = e.target as HTMLInputElement; const f = i.files?.[0]; if (f) abrir(f).finally(() => { i.value = ''; }); }} />
         {erro && <p class="erro" role="alert">{erro}</p>}
@@ -68,7 +67,6 @@ export function Atualizar() {
 
       {manuais.length > 0 && <section class="cartao">
         <h3 class="titulo-bloco">Acertar saldos</h3>
-        <p class="pequeno cinza">Digite o saldo que aparece no app do vale ou da poupança.</p>
         {manuais.map((b) => <SaldoManual key={b.id + saldoBanco(d, b)} b={b} />)}
       </section>}
 

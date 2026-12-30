@@ -2,18 +2,18 @@ import type { Categoria } from './tipos';
 
 export const CATEGORIAS: { id: Categoria; nome: string; cor: string }[] = [
   { id: 'restaurante', nome: 'Restaurante', cor: '#EA580C' },
-  { id: 'mercado', nome: 'Mercado', cor: '#16A34A' },
+  { id: 'mercado', nome: 'Mercado', cor: '#CA8A04' },
   { id: 'transporte', nome: 'Transporte', cor: '#2563EB' },
   { id: 'lazer', nome: 'Lazer', cor: '#9333EA' },
   { id: 'beleza', nome: 'Beleza', cor: '#DB2777' },
   { id: 'compras', nome: 'Compras', cor: '#0891B2' },
   { id: 'assinaturas', nome: 'Assinaturas', cor: '#7C3AED' },
-  { id: 'viagem', nome: 'Viagem', cor: '#0D9488' },
+  { id: 'viagem', nome: 'Viagem', cor: '#0284C7' },
   { id: 'saude', nome: 'Saúde', cor: '#E11D48' },
   { id: 'contas', nome: 'Contas', cor: '#64748B' },
-  { id: 'pix', nome: 'Pix', cor: '#0F766E' },
+  { id: 'pix', nome: 'Pix', cor: '#475569' },
   { id: 'outros', nome: 'Outros', cor: '#78716C' },
-  { id: 'renda', nome: 'Renda', cor: '#15803D' },
+  { id: 'renda', nome: 'Renda', cor: '#2563EB' },
 ];
 export const cat = (id: string) => CATEGORIAS.find((c) => c.id === id) ?? CATEGORIAS[11];
 
@@ -50,6 +50,6 @@ export function corAssinatura(nome: string) {
   if (t.includes('prime') || t.includes('amazon')) return '#00A8E1';
   if (t.includes('disney')) return '#113CCF';
   if (t.includes('youtube')) return '#FF0000';
-  const pal = ['#7C3AED', '#0F766E', '#2563EB', '#DB2777', '#CA8A04'];
+  const pal = ['#7C3AED', '#BE123C', '#2563EB', '#DB2777', '#CA8A04'];
   return pal[[...t].reduce((a, c) => a + c.charCodeAt(0), 0) % pal.length];
 }

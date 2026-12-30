@@ -46,7 +46,7 @@ export function Extrato({ params }: { params: URLSearchParams }) {
   const opcoes = [
     { id: 'todas', nome: 'Todas' }, ...bancosDe(d).map((b) => ({ id: b.id, nome: b.nome, cor: b.cor })),
     ...d.cartoes.map((c) => ({ id: c.id, nome: c.nome, cor: '#7C3AED' })),
-    ...(vales(d).length ? [{ id: 'vales', nome: 'Vales', cor: '#0B6E4F' }] : []),
+    ...(vales(d).length ? [{ id: 'vales', nome: 'Vales', cor: '#A16207' }] : []),
   ];
 
   return (
@@ -84,7 +84,6 @@ export function Extrato({ params }: { params: URLSearchParams }) {
           </section>
         );
       })}
-      {conta === 'todas' && lista.some((l) => l.tipo === 'transferencia') && <p class="pequeno cinza">Em cinza estão as transferências entre suas contas e o pagamento da fatura. Elas não contam como gasto, porque as compras do cartão já aparecem uma a uma.</p>}
     </div>
   );
 }
