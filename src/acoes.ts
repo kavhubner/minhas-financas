@@ -1,6 +1,6 @@
 import { mudar, mudarMes, hoje } from './store';
 import { toast } from './ui/base';
-import type { CaixinhaId, Lancamento, YM } from './lib/tipos';
+import type { Banco, CaixinhaId, Lancamento, YM } from './lib/tipos';
 import type { Conta } from './lib/motor';
 import { novoId, r2 } from './lib/formato';
 
@@ -20,7 +20,7 @@ export function pagarConta(c: Conta, op: { valor: number; contaId: string; data:
     d.lancamentos = d.lancamentos.filter((l) => l.id !== base.id);
     d.lancamentos.push(novo);
   });
-  toast(c.tipo === 'entrada' ? `${c.nome} recebido` : `${c.nome} pago`);
+  toast(c.tipo === 'entrada' ? `Recebido: ${c.nome}` : `Pago: ${c.nome}`);
 }
 
 /** Volta uma conta paga para "previsto" (apaga o lançamento real da recorrência). */
@@ -75,4 +75,12 @@ export function ajustarSaldo(bancoId: string, diferenca: number) {
   if (!diferenca) return;
   mudar((d) => { d.lancamentos.push({ id: novoId('l'), data: hoje(), descricao: 'Ajuste de saldo', valor: r2(Math.abs(diferenca)), tipo: diferenca > 0 ? 'entrada' : 'saida', categoria: 'ajuste', contaId: bancoId, status: 'pago', origem: 'manual', criadoEm: new Date().toISOString() }); });
   toast('Saldo ajustado');
+}
+
+/** O saldo do vale mudou: a diferença vira gasto no vale (ou recarga), sem precisar anotar cada almoço. */
+export function atualizarVale(b: Banco, diferenca: number) {
+  if (!diferenca) return;
+  const gastou = diferenca < 0, comida = /aliment|mercado/i.test(b.nome) ? 'mercado' : 'restaurante';
+  mudar((d) => { d.lancamentos.push({ id: novoId('l'), data: hoje(), descricao: gastou ? `Gastos no ${b.nome}` : `Recarga ${b.nome}`, valor: r2(Math.abs(diferenca)), tipo: gastou ? 'saida' : 'entrada', categoria: gastou ? comida : 'renda', contaId: b.id, status: 'pago', origem: 'manual', criadoEm: new Date().toISOString() }); });
+  toast('Vale atualizado');
 }

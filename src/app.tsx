@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
-import { House, ListChecks, CreditCard, Sparkles, ChartColumn, Plus } from 'lucide-preact';
+import { House, ReceiptText, CalendarCheck, CreditCard, Menu, Plus } from 'lucide-preact';
 import { useEstado, pedirArmazenamentoPersistente } from './store';
 import { Toasts, emit, useOn } from './ui/base';
 import { Inicio } from './telas/Inicio';
-import { Lancamentos } from './telas/Lancamentos';
+import { Extrato } from './telas/Extrato';
+import { Contas } from './telas/Contas';
+import { Mais, Guia } from './telas/Mais';
+import { Atualizar } from './telas/Atualizar';
 import { Cartao } from './telas/Cartao';
 import { Desejos } from './telas/Desejos';
 import { Insights } from './telas/Insights';
@@ -24,10 +27,10 @@ function useRota() {
 
 const ABAS = [
   { rota: '/', nome: 'Início', I: House },
-  { rota: '/lancamentos', nome: 'Lançamentos', I: ListChecks },
+  { rota: '/extrato', nome: 'Extrato', I: ReceiptText },
+  { rota: '/contas', nome: 'Contas', I: CalendarCheck },
   { rota: '/cartao', nome: 'Cartão', I: CreditCard },
-  { rota: '/desejos', nome: 'Desejos', I: Sparkles },
-  { rota: '/insights', nome: 'Insights', I: ChartColumn },
+  { rota: '/mais', nome: 'Mais', I: Menu },
 ];
 
 const CINCO_MIN = 5 * 60 * 1000;
@@ -57,28 +60,33 @@ export function App() {
 
   let tela;
   switch (partes[0]) {
-    case 'lancamentos': tela = <Lancamentos key={rota} params={params} />; break;
+    case 'extrato': tela = <Extrato key={rota} params={params} />; break;
+    case 'contas': case 'lancamentos': tela = <Contas key={rota} params={params} />; break;
+    case 'mais': tela = <Mais />; break;
+    case 'guia': tela = <Guia />; break;
+    case 'atualizar': tela = <Atualizar />; break;
     case 'cartao': tela = <Cartao />; break;
     case 'desejos': tela = <Desejos id={partes[1]} />; break;
     case 'insights': tela = <Insights key={rota} params={params} />; break;
     case 'ajustes': tela = <Ajustes secao={partes[1]} />; break;
     default: tela = <Inicio />;
   }
-  const ativa = '/' + (partes[0] === 'ajustes' ? '' : partes[0] ?? '');
+  const p0 = partes[0] ?? '';
+  const ativa = ['ajustes', 'desejos', 'insights', 'guia', 'atualizar'].includes(p0) ? '/mais' : p0 === 'lancamentos' ? '/contas' : '/' + p0;
 
   return (
     <div class="app">
       <nav class="nav" aria-label="Principal">
         <div class="nav-marca"><span class="logo">R$</span> Minhas Finanças</div>
-        {ABAS.map(({ rota: r, nome, I }) => (
+        {ABAS.map(({ rota: r, nome, I }, i) => <>
+          {i === 2 && <button class="nav-mais" aria-label="Lançar gasto ou entrada" onClick={() => emit('lancar')}><Plus size={26} /></button>}
           <a href={'#' + r} class={'nav-item' + (ativa === r ? ' on' : '')} aria-current={ativa === r ? 'page' : undefined}>
             <I size={22} /><span>{nome}</span>
           </a>
-        ))}
+        </>)}
         <button class="nav-lancar" onClick={() => emit('lancar')}><Plus size={20} /> Lançar</button>
       </nav>
       <main class="conteudo">{tela}</main>
-      {partes[0] !== 'ajustes' && <button class="fab" aria-label="Lançar gasto ou entrada" onClick={() => emit('lancar')}><Plus size={28} /></button>}
       <Lancar />
       <EditorGlobal />
       <Toasts />

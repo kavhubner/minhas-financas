@@ -19,6 +19,12 @@ export const cat = (id: string) => CATEGORIAS.find((c) => c.id === id) ?? CATEGO
 
 export function sugerirCategoria(desc: string): Categoria | null {
   const t = desc.toLowerCase();
+  if (/distribuidora|bebida|tabac/.test(t)) return 'lazer';
+  if (/estacion|ped[aá]gio|^pista \d|transp|allpark|estapar/.test(t)) return 'transporte';
+  if (/raia|droga|farma|sa[uú]de/.test(t)) return 'saude';
+  if (/confeitaria|panific|lanch|massas|fast food|crepe|a[cç]a[ií]|sorvete|gelado/.test(t)) return 'restaurante';
+  if (/cosm[eé]t|natura|boticario|unha|c[ií]lios/.test(t)) return 'beleza';
+  if (/cal[cç]ados|cartuchos|presentes|capas|malhas|shopee|mercado ?livre/.test(t)) return 'compras';
   if (/uber|\b99\b|posto|combust|gasolina|ônibus|onibus|metr/.test(t)) return 'transporte';
   if (/ifood|pizza|restaurante|\bbar\b|café|cafe|lanche|burger|sushi|padaria/.test(t)) return 'restaurante';
   if (/mercado|supermerc|atacad|hortifr/.test(t)) return 'mercado';
