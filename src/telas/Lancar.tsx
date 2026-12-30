@@ -68,7 +68,7 @@ export function Lancar() {
 
   function salvar() {
     if (!(valor > 0)) return toast('Digite um valor maior que zero.');
-    if (!conta) return toast('Cadastre um banco primeiro, em Mais > Bancos, cartões e vales.');
+    if (!conta) return toast('Cadastre um banco primeiro, em Menu > Bancos, cartões e vales.');
     if (tipo === 'transferencia' && !para) return toast('Escolha para onde vai.');
     const nome = desc.trim() || (tipo === 'transferencia' ? 'Transferência' : tipo === 'entrada' ? 'Entrada' : 'Gasto');
     const cat: Categoria = tipo === 'transferencia' ? 'pix' : tipo === 'entrada' && categoria === 'outros' ? 'renda' : categoria;
@@ -126,7 +126,7 @@ export function Lancar() {
         </Campo>}
 
         <Campo rotulo={tipo === 'transferencia' ? 'De' : tipo === 'entrada' ? 'Entrou em' : 'Pago com'}>
-          {origens.length ? <Chips opcoes={origens} valor={conta} onValor={setConta} rolar /> : <p class="dica">Cadastre um banco em Mais.</p>}
+          {origens.length ? <Chips opcoes={origens} valor={conta} onValor={setConta} rolar /> : <p class="dica">Cadastre um banco no Menu.</p>}
         </Campo>
         {cartao && Fcompra && <p class="pequeno cinza">Entra na fatura de {nomeMesAno(Fcompra)}.</p>}
 

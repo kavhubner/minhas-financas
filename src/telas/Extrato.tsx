@@ -3,7 +3,7 @@ import { Search, X, SlidersHorizontal } from 'lucide-preact';
 import { useDados, hoje } from '../store';
 import { V, SeletorMes, Chips, Segmentos, Campo, Vazio, navegar, emit } from '../ui/base';
 import { LinhaLanc } from './Contas';
-import { bancosDe, efeito, saldoBanco, tipoConta, vales } from '../lib/motor';
+import { bancosDe, efeito, mesDoGasto, saldoBanco, tipoConta, vales } from '../lib/motor';
 import { addMeses, ymDe, addDias } from '../lib/calendario';
 import { dataCurta, r2 } from '../lib/formato';
 import { CATEGORIAS } from '../lib/categorias';
@@ -29,7 +29,9 @@ export function Extrato({ params }: { params: URLSearchParams }) {
     if (l.tipo === 'transferencia') return 0; // só trocou de lugar
     return l.tipo === 'entrada' ? l.valor : -l.valor;
   };
-  const daConta = d.lancamentos.filter((l) => l.status === 'pago' && ymDe(l.data) === M && (
+  // vindo dos Insights, as contas de todo mês seguem o mês delas, para o total bater
+  const mesDe = (l: Lancamento) => (params.get('gastos') && categoria !== 'todas' && l.tipo === 'saida' ? mesDoGasto(l) : ymDe(l.data));
+  const daConta = d.lancamentos.filter((l) => l.status === 'pago' && mesDe(l) === M && (
     conta === 'todas' ? tipoConta(d, l.contaId) !== 'vale' : conta === 'vales' ? tipoConta(d, l.contaId) === 'vale' : l.contaId === conta || l.paraId === conta)
     && !(banco && l.data <= banco.inicioEm));
   const lista = daConta

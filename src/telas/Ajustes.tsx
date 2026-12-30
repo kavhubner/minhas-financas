@@ -1,11 +1,12 @@
 import { useState } from 'preact/hooks';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-preact';
 import { useEstado, mudar, marcarBackup, apagarTudo, hoje } from '../store';
-import { V, Campo, InputDinheiro, toast, navegar, emit } from '../ui/base';
+import { V, Segmentos, Campo, InputDinheiro, toast, navegar, emit } from '../ui/base';
 import { montarBackup } from '../lib/backup';
-import { limiteDoCartao, saldoBanco } from '../lib/motor';
+import { limiteDoCartao, plano, saldoBanco } from '../lib/motor';
 import { editar } from './cadastros';
-import { haQuanto, dataLonga } from '../lib/formato';
+import { mesAtual } from '../lib/calendario';
+import { haQuanto, dataLonga, r2 } from '../lib/formato';
 import type { Dados } from '../lib/tipos';
 import { hashPin } from './Pin';
 
@@ -24,6 +25,7 @@ export async function exportarBackup(d: Dados) {
 }
 
 export function Ajustes({ secao }: { secao?: string }) {
+  if (secao === 'guardar') return <Guardar />;
   if (secao === 'metodo') return <Metodo />;
   if (secao === 'perfil') return <Perfil />;
   if (secao === 'seguranca') return <Seguranca />;
@@ -34,7 +36,7 @@ export function Ajustes({ secao }: { secao?: string }) {
 }
 
 const Volta = ({ titulo }: { titulo: string }) => (
-  <><header class="topo"><button class="voltar" onClick={() => navegar('/mais')}><ChevronLeft size={20} /> Mais</button></header><h1>{titulo}</h1></>
+  <><header class="topo"><button class="voltar" onClick={() => navegar('/mais')}><ChevronLeft size={20} /> Menu</button></header><h1>{titulo}</h1></>
 );
 
 function Perfil() {
@@ -45,6 +47,32 @@ function Perfil() {
       <div class="cartao form">
         <Campo rotulo="Seu nome"><input value={nome} onInput={(e) => setNome((e.target as HTMLInputElement).value)} /></Campo>
         <button class="btn primario" onClick={() => { mudar((dd) => { dd.perfil.nome = nome.trim(); }); toast('Salvo'); }}>Salvar</button>
+      </div>
+    </div>
+  );
+}
+
+/** Quanto guardar por mês, em reais ou em % do salário. Desconta do "Livre para gastar". */
+function Guardar() {
+  const { dados: d } = useEstado();
+  const [modo, setModo] = useState<'valor' | 'pct'>(d.metodo.guardarPct != null ? 'pct' : 'valor');
+  const [valor, setValor] = useState(d.metodo.guardarMes ?? 0);
+  const [pc, setPc] = useState(d.metodo.guardarPct ?? 0);
+  const renda = plano(d, mesAtual(hoje()), hoje()).renda;
+  const salvar = () => {
+    mudar((x) => { if (modo === 'pct') { x.metodo.guardarPct = pc; delete x.metodo.guardarMes; } else { x.metodo.guardarMes = r2(valor); delete x.metodo.guardarPct; } });
+    toast('Salvo'); navegar('/');
+  };
+  return (
+    <div class="tela"><Volta titulo="Quanto quero guardar" />
+      <div class="cartao form">
+        <Segmentos opcoes={[{ id: 'valor', nome: 'Valor' }, { id: 'pct', nome: 'Porcentagem' }]} valor={modo} onValor={setModo} />
+        {modo === 'valor' ? <Campo rotulo="Por mês"><InputDinheiro valor={valor || undefined} onValor={setValor} /></Campo>
+          : <>
+            <Campo rotulo="% do salário"><input type="number" inputMode="decimal" min={0} max={100} value={pc || ''} placeholder="0" onInput={(e) => setPc(Math.min(100, Math.max(0, Number((e.target as HTMLInputElement).value) || 0)))} /></Campo>
+            <div class="linha-lista compacta"><span class="ll-meio"><strong>Por mês</strong></span><span class="ll-valor"><V v={r2(renda * pc / 100)} /></span></div>
+          </>}
+        <button class="btn primario" onClick={salvar}>Salvar</button>
       </div>
     </div>
   );

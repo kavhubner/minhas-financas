@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { ChevronLeft, FileUp, CircleCheck, TriangleAlert } from 'lucide-preact';
 import { useDados, mudar, mudarMes, substituirTudo, mesclarLancamentos, hoje } from '../store';
 import { V, InputDinheiro, Sheet, Campo, toast, navegar } from '../ui/base';
@@ -10,7 +10,8 @@ import { ddmm, dataCurta, nomeMesAno, r2 } from '../lib/formato';
 import { CATEGORIAS } from '../lib/categorias';
 import type { Banco, Categoria, Dados } from '../lib/tipos';
 
-export function Atualizar() {
+export function Atualizar({ saldos }: { saldos?: boolean }) {
+  useEffect(() => { if (saldos) setTimeout(() => document.getElementById('saldos')?.scrollIntoView({ block: 'start' }), 60); }, []);
   const d = useDados();
   const arq = useRef<HTMLInputElement>(null);
   const [lendo, setLendo] = useState(false);
@@ -55,7 +56,7 @@ export function Atualizar() {
   const conferidos = [...d.bancos, ...d.cartoes].filter((x) => d.conferido?.[x.id]);
   return (
     <div class="tela">
-      <header class="topo"><button class="voltar" onClick={() => navegar('/mais')}><ChevronLeft size={20} /> Mais</button><button class="link" onClick={() => navegar('/guia')}>Como fazer</button></header>
+      <header class="topo"><button class="voltar" onClick={() => navegar('/mais')}><ChevronLeft size={20} /> Menu</button><button class="link" onClick={() => navegar('/guia')}>Como fazer</button></header>
       <h1>Atualizar</h1>
       <section class="cartao centro caixa-arquivo">
         <span class="atalho-ic grande"><FileUp size={28} /></span>
@@ -66,7 +67,7 @@ export function Atualizar() {
       </section>
 
       {manuais.length > 0 && <section class="cartao">
-        <h3 class="titulo-bloco">Acertar saldos</h3>
+        <h3 class="titulo-bloco" id="saldos">Acertar saldos</h3>
         {manuais.map((b) => <SaldoManual key={b.id + saldoBanco(d, b)} b={b} />)}
       </section>}
 

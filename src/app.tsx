@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
-import { House, ReceiptText, CalendarCheck, CreditCard, Menu, Plus } from 'lucide-preact';
+import { House, ReceiptText, CalendarCheck, CreditCard, Plus } from 'lucide-preact';
 import { useEstado, pedirArmazenamentoPersistente } from './store';
 import { Toasts, emit, useOn } from './ui/base';
 import { Inicio } from './telas/Inicio';
 import { Extrato } from './telas/Extrato';
 import { Contas } from './telas/Contas';
-import { Mais, Guia } from './telas/Mais';
+import { Guia } from './telas/Mais';
 import { Atualizar } from './telas/Atualizar';
 import { Cartao } from './telas/Cartao';
 import { Desejos } from './telas/Desejos';
@@ -30,7 +30,6 @@ const ABAS = [
   { rota: '/extrato', nome: 'Extrato', I: ReceiptText },
   { rota: '/contas', nome: 'Contas', I: CalendarCheck },
   { rota: '/cartao', nome: 'Cartão', I: CreditCard },
-  { rota: '/mais', nome: 'Mais', I: Menu },
 ];
 
 const CINCO_MIN = 5 * 60 * 1000;
@@ -62,9 +61,9 @@ export function App() {
   switch (partes[0]) {
     case 'extrato': tela = <Extrato key={rota} params={params} />; break;
     case 'contas': case 'lancamentos': tela = <Contas key={rota} params={params} />; break;
-    case 'mais': tela = <Mais />; break;
+    case 'mais': tela = <Inicio menu />; break;
     case 'guia': tela = <Guia />; break;
-    case 'atualizar': tela = <Atualizar />; break;
+    case 'atualizar': tela = <Atualizar key={rota} saldos={params.has('saldos')} />; break;
     case 'cartao': tela = <Cartao />; break;
     case 'desejos': tela = <Desejos id={partes[1]} />; break;
     case 'insights': tela = <Insights key={rota} params={params} />; break;
@@ -72,7 +71,7 @@ export function App() {
     default: tela = <Inicio />;
   }
   const p0 = partes[0] ?? '';
-  const ativa = ['ajustes', 'desejos', 'insights', 'guia', 'atualizar'].includes(p0) ? '/mais' : p0 === 'lancamentos' ? '/contas' : '/' + p0;
+  const ativa = ['mais', 'ajustes', 'desejos', 'insights', 'guia', 'atualizar'].includes(p0) ? '/' : p0 === 'lancamentos' ? '/contas' : '/' + p0;
 
   return (
     <div class="app">
