@@ -3,7 +3,7 @@ import { diaDoSalario, mesAtual, faturaDaCompra, nesimoDiaUtil, ehDiaUtil, venci
 import { parseValorBR, brl } from '../formato';
 import { lerBackup } from '../backup';
 import { dadosVazios } from '../tipos';
-import { possoGastar, gastosDoMes, ritmoDesejos } from '../motor';
+import { possoGastar, gastosDoMes, ritmoDesejos, limiteDoCartao, partesDaFatura, previstosDoMes } from '../motor';
 
 // Os testes com dados reais ficam em regras-reais.test.ts, fora do repositório (que é público).
 
@@ -77,4 +77,25 @@ it('guardar em % usa o salário do mês e vale para a previsão dos desejos', ()
   d.metodo.guardarPct = 10;
   expect(possoGastar(d, '2026-12-10').guardar).toBe(500);
   expect(ritmoDesejos(d, '2026-12-10').atual).toBe(500);
+});
+
+describe('cartão e próximos meses', () => {
+  const base = () => {
+    const d = dadosVazios();
+    d.bancos = [{ id: 'a', nome: 'A', cor: '#000', saldoInicial: 5000, inicioEm: '2026-11-01' }];
+    d.cartoes = [{ id: 'c', nome: 'C', bancoId: 'a', limite: 1000, diaFechamento: 25, diaVencimento: 1 } as any];
+    d.recorrencias = [{ id: 'spo', nome: 'Spotify', especie: 'assinatura', tipo: 'saida', valor: 40, variavel: false, categoria: 'assinaturas', contaId: 'c', dia: { tipo: 'fixo', n: 9 }, inicio: '2027-01', ativa: true } as any];
+    const p = (n: number, data: string, fatura: string) => ({ id: 'p' + n, data, fatura, descricao: `Tênis (parcela ${n} de 3)`, valor: 100, tipo: 'saida', categoria: 'compras', contaId: 'c', status: 'pago', origem: 'manual', parcela: { n, total: 3, grupo: 'g' } }) as any;
+    d.lancamentos = [p(1, '2026-12-26', '2027-02'), p(2, '2027-02-01', '2027-03'), p(3, '2027-03-01', '2027-04')];
+    return d;
+  };
+  it('o limite conta parcelas futuras, mas não assinaturas que ainda não caíram', () => {
+    const d = base();
+    expect(limiteDoCartao(d, d.cartoes[0], '2026-12-30')).toEqual({ usado: 300, livre: 700 });
+    const f = partesDaFatura(d, d.cartoes[0], '2027-02', '2026-12-30');
+    expect([f.valor, f.comprado, f.aCair]).toEqual([140, 100, 40]);
+  });
+  it('o extrato de fevereiro traz a assinatura e o pagamento da fatura', () => {
+    expect(previstosDoMes(base(), '2026-12-30', '2027-02').map((l) => [l.descricao, l.valor, l.tipo])).toEqual([['Fatura C', 140, 'transferencia'], ['Spotify', 40, 'saida']]);
+  });
 });

@@ -4,7 +4,7 @@ import { useEstado, pedirArmazenamentoPersistente } from './store';
 import { Toasts, emit, useOn } from './ui/base';
 import { Inicio } from './telas/Inicio';
 import { Extrato } from './telas/Extrato';
-import { Contas } from './telas/Contas';
+import { Contas, EditorPrevisto } from './telas/Contas';
 import { Guia } from './telas/Mais';
 import { Atualizar } from './telas/Atualizar';
 import { Cartao } from './telas/Cartao';
@@ -64,7 +64,7 @@ export function App() {
     case 'mais': tela = <Inicio menu />; break;
     case 'guia': tela = <Guia />; break;
     case 'atualizar': tela = <Atualizar key={rota} saldos={params.has('saldos')} />; break;
-    case 'cartao': tela = <Cartao />; break;
+    case 'cartao': tela = <Cartao key={rota} params={params} />; break;
     case 'desejos': tela = <Desejos id={partes[1]} />; break;
     case 'insights': tela = <Insights key={rota} params={params} />; break;
     case 'ajustes': tela = <Ajustes secao={partes[1]} />; break;
@@ -88,6 +88,7 @@ export function App() {
       <main class="conteudo">{tela}</main>
       <Lancar />
       <EditorGlobal />
+      <EditorPrevisto />
       <Toasts />
     </div>
   );

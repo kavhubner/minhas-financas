@@ -49,12 +49,12 @@ export function pularConta(c: Conta) {
 }
 
 /** Muda o valor previsto só deste mês (a conta continua "a pagar"). */
-export function preverValor(c: Conta, valor: number) {
+export function preverValor(c: Conta, valor: number, data?: string) {
   if (c.cartao && c.F) { mudarMes(c.F, (m) => { m.faturaReal = { ...(m.faturaReal ?? {}), [c.cartao!.id]: r2(valor) }; }); return; }
   const it = c.item!;
   mudar((d) => {
     d.lancamentos = d.lancamentos.filter((l) => l.id !== it.id);
-    d.lancamentos.push({ ...it, id: it.virtual ? novoId('l') : it.id, valor: r2(valor), virtual: undefined } as Lancamento);
+    d.lancamentos.push({ ...it, id: it.virtual ? novoId('l') : it.id, valor: r2(valor), ...(data ? { data } : {}), virtual: undefined } as Lancamento);
   });
 }
 

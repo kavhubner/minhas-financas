@@ -1,20 +1,20 @@
 import { useState } from 'preact/hooks';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-preact';
 import { useDados, hoje } from '../store';
-import { V, Chips, Barra, Sheet, Campo, InputDinheiro, Segmentos, emit, Vazio, toast } from '../ui/base';
+import { V, Chips, Barra, Sheet, Campo, InputDinheiro, Segmentos, emit, navegar, Vazio, toast } from '../ui/base';
 import { Barras } from '../ui/graficos';
 import { editar } from './cadastros';
 import { LinhaLanc, PagarSheet } from './Contas';
 import { preverValor } from '../acoes';
-import { fatura, faturaAberta, faturasEmAberto, limiteDoCartao, tetoDoCartao, verificarGasto, nomeConta, type Conta } from '../lib/motor';
+import { fatura, faturaAberta, faturasEmAberto, partesDaFatura, limiteDoCartao, tetoDoCartao, verificarGasto, nomeConta, type Conta } from '../lib/motor';
 import { addMeses } from '../lib/calendario';
 import { dataCurta, mesCurto, nomeMesAno } from '../lib/formato';
 import type { Cartao as TCartao, YM } from '../lib/tipos';
 
-export function Cartao() {
+export function Cartao({ params }: { params: URLSearchParams }) {
   const d = useDados();
   const h = hoje();
-  const [id, setId] = useState(d.metodo.cartaoDoMetodoId ?? d.cartoes[0]?.id);
+  const [id, setId] = useState(params.get('id') ?? d.metodo.cartaoDoMetodoId ?? d.cartoes[0]?.id);
   const c = d.cartoes.find((x) => x.id === id) ?? d.cartoes[0];
   if (!c) return (
     <div class="tela">
@@ -24,26 +24,29 @@ export function Cartao() {
       </Vazio>
     </div>
   );
-  return <TelaCartao key={c.id} c={c} trocar={d.cartoes.length > 1 ? setId : undefined} />;
+  return <TelaCartao key={c.id} c={c} inicial={params.get('fatura') ?? undefined} trocar={d.cartoes.length > 1 ? setId : undefined} />;
 }
 
-function TelaCartao({ c, trocar }: { c: TCartao; trocar?: (id: string) => void }) {
+function TelaCartao({ c, inicial, trocar }: { c: TCartao; inicial?: YM; trocar?: (id: string) => void }) {
   const d = useDados();
   const h = hoje();
   const Fa = faturaAberta(c, h);
   const fechada = faturasEmAberto(d, c, h).find((x) => x.F < Fa);
-  const [F, setF] = useState<YM>(fechada?.F ?? Fa);
+  const [F, setF] = useState<YM>(inicial ?? fechada?.F ?? Fa);
   const [pagar, setPagar] = useState<Conta | null>(null);
   const [real, setReal] = useState<Conta | null>(null);
   const [sim, setSim] = useState(false);
   const lim = limiteDoCartao(d, c, h);
   const t = tetoDoCartao(d, h);
   const doMetodo = t?.cartao.id === c.id;
-  const espaco = doMetodo && t!.espaco != null ? Math.max(0, Math.min(t!.espaco!, lim.livre)) : lim.livre;
   const f = fatura(d, c, F);
   const estado = F > Fa ? 'futura' : F === Fa ? 'aberta' : f.paga ? 'paga' : 'fechada';
   const conta: Conta = { chave: `fatura:${c.id}@${F}`, nome: `Fatura ${c.nome}`, valor: f.paga ? f.pagamento!.valor : f.valor, vencimento: f.vencimento, status: f.paga ? 'pago' : 'previsto', tipo: 'saida', contaId: c.bancoId, variavel: true, cartao: c, F, item: f.pagamento };
+  const teto = doMetodo ? t!.teto : 0;
+  const meses = Array.from({ length: 15 }, (_, i) => partesDaFatura(d, c, addMeses(Fa, i - 3), h)).filter((x) => x.valor > 0 && !x.paga && (x.F <= addMeses(Fa, 5) || x.comprado > 0));
   const prox = Array.from({ length: 6 }, (_, i) => addMeses(Fa, i)).map((m) => ({ id: m, rot: mesCurto(m), valor: fatura(d, c, m).valor }));
+  const verFatura = (m: YM) => { setF(m); setTimeout(() => document.getElementById('fatura')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); };
+  const aberta = meses.find((x) => x.F === Fa);
   const itens = [...f.itens].sort((a, b) => b.data.localeCompare(a.data));
   const nomeEstado = { futura: 'Ainda não abriu', aberta: `Aberta, fecha dia ${c.diaFechamento}`, fechada: 'Fechada, falta pagar', paga: 'Paga' }[estado];
 
@@ -53,13 +56,16 @@ function TelaCartao({ c, trocar }: { c: TCartao; trocar?: (id: string) => void }
       {trocar && <Chips rolar valor={c.id} onValor={trocar} opcoes={d.cartoes.map((x) => ({ id: x.id, nome: x.nome }))} />}
 
       <section>
-        <span class="rotulo">{doMetodo && t!.teto ? `Ainda pode gastar na fatura de ${nomeMesAno(Fa).split(' ')[0]}` : 'Limite livre'}</span>
-        <div class={'numero-grande' + (espaco <= 0 ? ' nao-txt' : '')}><V v={espaco} /></div>
-        {doMetodo && t!.teto ? <>
-          <Barra v={t!.teto ? (t!.fixo + t!.compras) / t!.teto : 0} cor={espaco <= 0 ? 'var(--nao)' : 'var(--minhas)'} />
-          <p class="pequeno cinza"><V v={t!.fixo + t!.compras} /> de <V v={t!.teto} /></p>
-        </> : null}
-        <p class="pequeno cinza">Limite livre no banco: <V v={lim.livre} /></p>
+        <span class="rotulo">Devo no cartão</span>
+        <div class="numero-grande"><V v={lim.usado} /></div>
+        <Barra v={c.limite ? lim.usado / c.limite : 0} cor="var(--minhas)" />
+        <button class="limites" onClick={() => editar('cartoes', c)}>
+          <span><small>Limite total</small><strong><V v={c.limite} /></strong></span>
+          <span><small>Limite livre</small><strong><V v={lim.livre} /></strong></span>
+        </button>
+        {teto > 0 && aberta && <button class="linha-lista clicavel compacta teto-linha" onClick={() => navegar('/ajustes/metodo')}>
+          <span class="ll-meio"><strong>{aberta.valor > teto ? `Passou do teto em ${mesCurto(Fa)}` : `Ainda cabe em ${mesCurto(Fa)}`}</strong><small>teto <V v={teto} /></small></span>
+          <span class={'ll-valor' + (aberta.valor > teto ? ' nao-txt' : '')}><V v={Math.abs(teto - aberta.valor)} /></span><ChevronRight size={18} class="cinza" /></button>}
       </section>
 
       <div class="linha-botoes">
@@ -67,9 +73,17 @@ function TelaCartao({ c, trocar }: { c: TCartao; trocar?: (id: string) => void }
         <button class="btn secundario" onClick={() => setSim(true)}>Cabe mais uma?</button>
       </div>
 
+      {meses.length > 0 && <section class="cartao sem-pad">
+        <h3 class="titulo-bloco pad">Quanto devo em cada mês</h3>
+        {meses.map((x) => <button class={'linha-lista clicavel' + (x.F === F ? ' escolhida' : '')} onClick={() => verFatura(x.F)}>
+          <span class="ll-meio"><strong>{nomeMesAno(x.F)}</strong><small>{x.aCair > 0 ? <><V v={x.aCair} /> ainda por vir</> : 'já comprado'}</small></span>
+          <span class={'ll-valor' + (teto && x.valor > teto ? ' nao-txt' : '')}><V v={x.valor} /></span><ChevronRight size={18} class="cinza" /></button>)}
+        <div class="pad"><Barras dados={prox} destaque={Fa} teto={teto || undefined} cor="var(--minhas)" /></div>
+      </section>}
+
       {fechada && <Segmentos opcoes={[{ id: fechada.F, nome: `Para pagar (${mesCurto(fechada.F)})` }, { id: Fa, nome: `Em aberto (${mesCurto(Fa)})` }]} valor={F} onValor={setF} />}
 
-      <section class="cartao sem-pad">
+      <section class="cartao sem-pad" id="fatura">
         <div class="seletor-mes pad">
           <button class="icone-btn" aria-label="Fatura anterior" onClick={() => setF(addMeses(F, -1))}><ChevronLeft size={22} /></button>
           <div class="seletor-mes-nome"><strong>Fatura de {nomeMesAno(F)}</strong><small class="cinza">{nomeEstado} · {c.debitoAutomatico && !f.paga ? 'débito automático' : 'vence'} {dataCurta(f.vencimento)}</small></div>
@@ -86,11 +100,6 @@ function TelaCartao({ c, trocar }: { c: TCartao; trocar?: (id: string) => void }
         </div>}
         {itens.length === 0 ? <p class="cinza pad">Nada nesta fatura ainda.</p> : itens.map((l) => <LinhaLanc l={l} />)}
       </section>
-
-      {prox.some((p) => p.valor > 0) && <section class="cartao">
-        <h3 class="titulo-bloco">Próximas faturas</h3>
-        <Barras dados={prox} destaque={Fa} teto={doMetodo ? t!.teto || undefined : undefined} cor="var(--minhas)" />
-      </section>}
 
       <PagarSheet conta={pagar} onFechar={() => setPagar(null)} />
       <ValorReal conta={real} onFechar={() => setReal(null)} />

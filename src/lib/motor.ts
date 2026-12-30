@@ -163,8 +163,16 @@ export function faturasEmAberto(d: Dados, c: Cartao, hoje: ISODate) {
   }
   return out;
 }
+/** O que já foi comprado nesta fatura e o que ainda deve cair nela (assinaturas do mês). */
+export function partesDaFatura(d: Dados, c: Cartao, F: YM, hoje: ISODate) {
+  const f = fatura(d, c, F);
+  const aCair = soma(f.itens.filter((l) => l.status === 'previsto' && l.data > hoje).map((l) => (l.tipo === 'entrada' ? -l.valor : l.valor)));
+  return { ...f, comprado: f.real ? f.valor : r2(f.valor - aCair), aCair: f.real ? 0 : aCair };
+}
+/** Limite: compras feitas e parcelas futuras ocupam o limite; assinaturas que ainda não caíram, não. */
 export function limiteDoCartao(d: Dados, c: Cartao, hoje: ISODate) {
-  const usado = soma(faturasEmAberto(d, c, hoje).map((f) => f.valor));
+  const Fa = faturaAberta(c, hoje);
+  const usado = soma(Array.from({ length: 28 }, (_, i) => partesDaFatura(d, c, addMeses(Fa, i - 3), hoje)).filter((f) => !f.paga).map((f) => f.comprado));
   return { usado, livre: Math.max(0, r2(c.limite - usado)) };
 }
 /** O teto do método: quanto ainda dá para gastar no cartão neste ciclo. */
@@ -403,6 +411,16 @@ export function infoParcelada(d: Dados, r: Recorrencia, hoje: ISODate) {
 }
 
 /* ---------------- extrato e insights ---------------- */
+
+/** O que ainda vai cair no mês do calendário: contas, salário, assinaturas, agendados e o pagamento das faturas. */
+export function previstosDoMes(d: Dados, hoje: ISODate, M: YM): Item[] {
+  const contas = linhaDoTempo(d, hoje, addMeses(M, 1)).filter((l) => l.status === 'previsto' && ymDe(l.data) === M);
+  const faturas = d.cartoes.flatMap((c) => faturasEmAberto(d, c, hoje).filter((f) => ymDe(f.vencimento) === M).map((f): Item => ({
+    id: `f:${c.id}@${f.F}`, virtual: true, data: f.vencimento, descricao: `Fatura ${c.nome}`, valor: f.valor, tipo: 'transferencia', categoria: 'contas',
+    contaId: c.bancoId, paraId: c.id, faturaPaga: f.F, status: 'previsto', origem: 'recorrencia',
+  })));
+  return [...contas, ...faturas].sort((a, b) => a.data.localeCompare(b.data));
+}
 
 /** Mês a que o gasto pertence: conta de todo mês conta no mês dela, mesmo paga antes ou depois. */
 export const mesDoGasto = (l: Lancamento): YM => (l.recorrenciaId && l.competencia) || ymDe(l.data);
