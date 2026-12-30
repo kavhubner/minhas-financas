@@ -4,7 +4,7 @@ import { useDados, mudar, hoje } from '../store';
 import type { Lancamento } from '../lib/tipos';
 import { V, Barra, Sheet, Campo, InputDinheiro, Confirmar, Chips, navegar, toast, Vazio } from '../ui/base';
 import { LinhaMeta } from '../ui/graficos';
-import { previsaoDesejos, ritmoDesejos, saldoCaixinha, projecao, verificarGasto, depositadoNoMes, plano } from '../lib/motor';
+import { bancosDe, previsaoDesejos, ritmoDesejos, saldoCaixinha, projecao, verificarGasto, depositadoNoMes, plano } from '../lib/motor';
 import { separarNaCaixinha } from '../acoes';
 import { addMeses, mesAtual } from '../lib/calendario';
 import { brl, nomeMesAno, mesCurto, novoId, r2, dataLonga } from '../lib/formato';
@@ -32,18 +32,20 @@ export function Desejos({ id }: { id?: string }) {
     ? <>Recebe <V v={ritmo.atual} /> por mês.</>
     : ritmo.depois > 0 && ritmo.comecaEm
       ? <>Por enquanto não recebe nada: o dinheiro do mês vai para a dívida e as parcelas. A partir de {nomeMesAno(ritmo.comecaEm)} recebe <V v={ritmo.depois} /> por mês.</>
-      : <>Ainda não recebe nada por mês. Confira o salário em Lançamentos &gt; Fixos e os percentuais em Ajustes.</>;
+      : <>Hoje nada é separado por mês para os desejos. Defina um valor e o app calcula quando cada um dá.</>;
   const M = mesAtual(h);
   const pl = plano(d, M, h);
   const falta = Math.max(0, r2(pl.desejos - depositadoNoMes(d, 'desejos', M)));
 
   return (
     <div class="tela">
+      <header class="topo"><button class="voltar" onClick={() => navegar('/mais')}><ChevronLeft size={20} /> Mais</button></header>
       <header class="topo"><h1>Desejos</h1><button class="icone-btn" aria-label="Novo desejo" onClick={() => setNovo(novoDesejo(d.desejos))}><Plus size={22} /></button></header>
       <section>
         <span class="rotulo">Guardado na caixinha</span>
         <div class="numero-grande desejos-txt"><V v={saldo} /></div>
         <p class="cinza pequeno">{fraseRitmo}</p>
+        {ritmo.atual <= 0 && ritmo.depois <= 0 && <button class="btn secundario" onClick={() => navegar('/ajustes/metodo')}>Definir quanto guardar por mês</button>}
         {falta > 0 && <button class="btn secundario" onClick={() => setGuardar(falta)}>Guardar <V v={falta} /> deste mês</button>}
       </section>
 
@@ -66,7 +68,7 @@ export function Desejos({ id }: { id?: string }) {
             <Barra v={p.desejo.valor ? p.guardado / p.desejo.valor : 0} cor="var(--desejos)" />
             <div class="destaque-topo pequeno">
               <span>{p.falta > 0 ? <>Faltam <V v={p.falta} /></> : 'Completo'}</span>
-              <span class={p.pronto ? 'ok-txt' : 'cinza'}>{p.pronto ? 'Já dá para realizar! 🎉' : p.quando ? `Previsto para ${nomeMesAno(p.quando)}` : 'Mais de 5 anos no ritmo atual'}</span>
+              <span class={p.pronto ? 'ok-txt' : 'cinza'}>{p.pronto ? 'Já dá para realizar! 🎉' : p.quando ? `Previsto para ${nomeMesAno(p.quando)}` : ritmo.atual > 0 || ritmo.depois > 0 ? 'Mais de 5 anos no ritmo atual' : 'Sem valor por mês definido'}</span>
             </div>
           </div>
         </article>
@@ -95,7 +97,7 @@ function GuardarDesejos({ valor, onFechar }: { valor: number | null; onFechar: (
       rodape={<button class="btn primario largo" onClick={() => { if (!(v > 0) || !banco) return toast('Preencha o valor e o banco.'); separarNaCaixinha('desejos', v, banco, mesAtual(hoje())); onFechar(); }}>Guardar</button>}>
       <div class="form">
         <InputDinheiro valor={v} onValor={setV} grande rotulo="Valor" />
-        <Campo rotulo="Sai do banco"><Chips rolar opcoes={d.bancos.map((b) => ({ id: b.id, nome: b.nome, cor: b.cor }))} valor={banco} onValor={setBanco} /></Campo>
+        <Campo rotulo="Sai do banco"><Chips rolar opcoes={bancosDe(d).map((b) => ({ id: b.id, nome: b.nome, cor: b.cor }))} valor={banco} onValor={setBanco} /></Campo>
         <p class="pequeno cinza">O dinheiro continua no banco, mas sai do saldo livre para não ser gasto.</p>
       </div>
     </Sheet>

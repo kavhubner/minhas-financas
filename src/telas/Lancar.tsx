@@ -49,10 +49,11 @@ export function Lancar() {
   });
 
   const bancos = d.bancos.map((b) => ({ id: b.id, nome: b.nome, cor: b.cor }));
+  const correntesEPoup = d.bancos.filter((b) => b.tipo !== 'vale').map((b) => ({ id: b.id, nome: b.nome, cor: b.cor }));
   const cartoes = d.cartoes.map((c) => ({ id: c.id, nome: c.nome, cor: d.bancos.find((b) => b.id === c.bancoId)?.cor }));
   const caixinhas = [{ id: 'reserva', nome: 'Reserva', cor: '#0EA5E9' }, { id: 'desejos', nome: 'Desejos', cor: '#EC4899' }];
-  const origens = tipo === 'saida' ? [...bancos, ...cartoes] : tipo === 'entrada' ? bancos : [...bancos, ...caixinhas];
-  const destinos = [...bancos, ...caixinhas, ...d.cartoes.map((c) => ({ id: c.id, nome: 'Fatura ' + c.nome }))].filter((x) => x.id !== conta);
+  const origens = tipo === 'saida' ? [...correntesEPoup, ...cartoes, ...bancos.filter((b) => !correntesEPoup.some((x) => x.id === b.id))] : tipo === 'entrada' ? bancos : [...correntesEPoup, ...caixinhas];
+  const destinos = [...correntesEPoup, ...caixinhas, ...d.cartoes.map((c) => ({ id: c.id, nome: 'Fatura ' + c.nome }))].filter((x) => x.id !== conta);
   const cartao = tipo === 'saida' ? d.cartoes.find((c) => c.id === conta) : undefined;
   const Fcompra = cartao ? faturaDaCompra(data, cartao.diaFechamento) : null;
   const sugestoes = [...new Set(d.lancamentos.map((m) => m.descricao))].slice(0, 200);
@@ -67,7 +68,7 @@ export function Lancar() {
 
   function salvar() {
     if (!(valor > 0)) return toast('Digite um valor maior que zero.');
-    if (!conta) return toast('Cadastre um banco primeiro, em Lançamentos > Contas e cartões.');
+    if (!conta) return toast('Cadastre um banco primeiro, em Mais > Bancos, cartões e vales.');
     if (tipo === 'transferencia' && !para) return toast('Escolha para onde vai.');
     const nome = desc.trim() || (tipo === 'transferencia' ? 'Transferência' : tipo === 'entrada' ? 'Entrada' : 'Gasto');
     const cat: Categoria = tipo === 'transferencia' ? 'pix' : tipo === 'entrada' && categoria === 'outros' ? 'renda' : categoria;
@@ -82,7 +83,7 @@ export function Lancar() {
     }
     if (local.trim()) base.local = local.trim();
     if (edit) {
-      for (const k of ['fatura', 'parcela', 'recorrenciaId', 'competencia', 'observacao'] as const) if (edit[k] != null) (base as any)[k] = edit[k];
+      for (const k of ['fatura', 'parcela', 'recorrenciaId', 'competencia', 'observacao', 'bruto'] as const) if (edit[k] != null) (base as any)[k] = edit[k];
       if (edit.faturaPaga) base.faturaPaga = edit.faturaPaga;
       mudar((dd) => { dd.lancamentos = dd.lancamentos.map((m) => (m.id === edit.id ? base : m)); });
       toast('Salvo');
@@ -90,7 +91,7 @@ export function Lancar() {
       const pv = r2(valor / parcelas);
       const grupo = novoId('g');
       mudar((dd) => {
-        for (let i = 0; i < parcelas; i++) dd.lancamentos.push({ ...base, id: novoId('l'), valor: pv, descricao: `${nome} (parcela ${i + 1} de ${parcelas})`, fatura: addMeses(Fcompra!, i), parcela: { n: i + 1, total: parcelas, grupo } });
+        for (let i = 0; i < parcelas; i++) dd.lancamentos.push({ ...base, id: novoId('l'), valor: pv, descricao: `${nome} (parcela ${i + 1} de ${parcelas})`, data: i === 0 ? data : `${addMeses(Fcompra!, i - 1)}-01`, fatura: addMeses(Fcompra!, i), parcela: { n: i + 1, total: parcelas, grupo } });
       });
       toast(`Lançado em ${parcelas}x de ${brl(pv)}`);
     } else if (repete && tipo !== 'transferencia') {
@@ -100,7 +101,7 @@ export function Lancar() {
         dd.recorrencias.push(rec);
         if (!agendar) dd.lancamentos.push({ ...base, recorrenciaId: rec.id, competencia: M, origem: 'recorrencia' });
       });
-      toast('Salvo. Ele vai aparecer todo mês em Lançamentos.');
+      toast('Salvo. Ele vai aparecer todo mês em Contas.');
     } else {
       mudar((dd) => { dd.lancamentos.push(base); });
       toast(base.status === 'previsto' ? 'Agendado' : 'Lançado');
@@ -125,7 +126,7 @@ export function Lancar() {
         </Campo>}
 
         <Campo rotulo={tipo === 'transferencia' ? 'De' : tipo === 'entrada' ? 'Entrou em' : 'Pago com'}>
-          {origens.length ? <Chips opcoes={origens} valor={conta} onValor={setConta} rolar /> : <p class="dica">Cadastre um banco em Lançamentos.</p>}
+          {origens.length ? <Chips opcoes={origens} valor={conta} onValor={setConta} rolar /> : <p class="dica">Cadastre um banco em Mais.</p>}
         </Campo>
         {cartao && Fcompra && <p class="pequeno cinza">Entra na fatura de {nomeMesAno(Fcompra)}.</p>}
 

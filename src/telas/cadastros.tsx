@@ -26,17 +26,19 @@ function definicao(tipo: TipoCadastro, d: Dados, v: any): { campos: CampoDef[]; 
   switch (tipo) {
     case 'bancos': return {
       campos: [
-        { k: 'nome', rotulo: 'Nome do banco', tipo: 'texto', placeholder: 'Ex.: Nubank' }, { k: 'cor', rotulo: 'Cor', tipo: 'cor' },
+        { k: 'nome', rotulo: 'Nome do banco', tipo: 'texto', placeholder: 'Ex.: Nubank' },
+        { k: 'tipo', rotulo: 'O que é', tipo: 'select', opcoes: [{ id: 'corrente', nome: 'Conta corrente' }, { id: 'poupanca', nome: 'Poupança (dinheiro guardado)' }, { id: 'vale', nome: 'Vale refeição ou alimentação' }], dica: 'Poupança e vales não entram no "livre para gastar".' }, { k: 'cor', rotulo: 'Cor', tipo: 'cor' },
         { k: 'saldoInicial', rotulo: 'Saldo no dia de início', tipo: 'dinheiro', dica: 'O saldo do banco no fim do dia abaixo. Daí em diante o app calcula sozinho.' },
         { k: 'inicioEm', rotulo: 'Dia de início', tipo: 'data' },
       ],
-      novo: () => ({ id: novoId('b'), nome: '', cor: CORES_BANCO[d.bancos.length % CORES_BANCO.length], saldoInicial: 0, inicioEm: hoje() }), validar: nomeObrig,
+      novo: () => ({ id: novoId('b'), nome: '', tipo: 'corrente', cor: CORES_BANCO[d.bancos.length % CORES_BANCO.length], saldoInicial: 0, inicioEm: hoje() }), validar: nomeObrig,
     };
     case 'cartoes': return {
       campos: [
         { k: 'nome', rotulo: 'Nome do cartão', tipo: 'texto', placeholder: 'Ex.: Cartão Itaú' }, { k: 'bancoId', rotulo: 'A fatura é paga pelo banco', tipo: 'select', opcoes: bancos },
         { k: 'limite', rotulo: 'Limite total', tipo: 'dinheiro' }, { k: 'diaFechamento', rotulo: 'Dia em que a fatura fecha', tipo: 'numero', min: 1, max: 31 },
         { k: 'diaVencimento', rotulo: 'Dia do vencimento', tipo: 'numero', min: 1, max: 31 },
+        { k: 'debitoAutomatico', rotulo: 'Débito automático', tipo: 'bool', dica: 'O banco paga a fatura sozinho no vencimento.' },
       ],
       novo: () => ({ id: novoId('c'), nome: '', bancoId: d.bancos[0]?.id ?? '', limite: 0, diaFechamento: 25, diaVencimento: 1 }),
       validar: (x) => nomeObrig(x) ?? (!x.bancoId ? 'Cadastre um banco antes.' : null),
@@ -82,7 +84,7 @@ export function EditorGlobal() {
   const nomes = { bancos: 'banco', cartoes: 'cartão', recorrencias: 'conta fixa' };
   const fechar = () => { setEstado(null); setVivo(null); };
   return (
-    <FormSheet aberto titulo={(estado.novo ? 'Novo: ' : 'Editar ') + nomes[estado.tipo]} inicial={estado.item} campos={def.campos} validar={def.validar} onFechar={fechar} onMudar={setVivo}
+    <FormSheet aberto titulo={(estado.novo ? 'Novo: ' : 'Editar ') + (estado.tipo === 'bancos' && vivo?.tipo === 'vale' ? 'vale' : nomes[estado.tipo])} inicial={estado.item} campos={def.campos} validar={def.validar} onFechar={fechar} onMudar={setVivo}
       onSalvar={(v: any) => {
         if (estado.tipo === 'recorrencias') {
           v.tipo = v.especie === 'renda' ? 'entrada' : 'saida';

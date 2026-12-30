@@ -1,18 +1,19 @@
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { Eye, EyeOff, Settings, Plus, CircleAlert, TriangleAlert, ChevronRight } from 'lucide-preact';
+import { Eye, EyeOff, CircleAlert, TriangleAlert, ChevronRight, ChevronDown, RefreshCw, ShoppingCart, UtensilsCrossed } from 'lucide-preact';
 import { useEstado, setPrefs, mudarMes, hoje } from '../store';
 import { V, Sheet, Barra, Segmentos, InputDinheiro, Campo, Chips, emit, navegar, toast, Vazio } from '../ui/base';
-import { Rosca } from '../ui/graficos';
 import { IconeCategoria } from '../ui/icones';
 import { editar } from './cadastros';
 import { exportarBackup } from './Ajustes';
-import { ajustarSaldo, separarNaCaixinha } from '../acoes';
+import { LinhaConta, PagarSheet } from './Contas';
+import { ajustarSaldo, atualizarVale, separarNaCaixinha } from '../acoes';
 import {
   saldoBanco, saldoTotal, saldoPrevisto, saldoCaixinha, possoGastar, alertas, verificarGasto, gastosDoMes, porCategoria,
-  depositadoNoMes, periodo, type Veredito,
+  depositadoNoMes, periodo, bancosDe, contasPendentes, correntes, semMetodo, vales, type Conta, type Veredito,
 } from '../lib/motor';
-import { mesAtual } from '../lib/calendario';
-import { dataCurta, ddmm, nomeMes, pct } from '../lib/formato';
+import { mesAtual, ymDe } from '../lib/calendario';
+import { dataCurta, dataLonga, ddmm, diaSemana, nomeMes, pct, r2 } from '../lib/formato';
 import { cat, CORES_CAIXINHA } from '../lib/categorias';
 import type { Banco, CaixinhaId } from '../lib/tipos';
 
@@ -23,67 +24,53 @@ export function Inicio() {
   const [banco, setBanco] = useState<Banco | null>(null);
   const [verif, setVerif] = useState(false);
   const [ajuste, setAjuste] = useState(false);
+  const [pagar, setPagar] = useState<Conta | null>(null);
+  const [conta, setConta] = useState(false);
 
   if (!d.bancos.length) return (
     <div class="tela">
-      <Topo nome={d.perfil.nome} M={M} />
+      <Topo nome={d.perfil.nome} />
       <Vazio emoji="🏦" frase="Vamos começar pelos seus bancos.">
-        <button class="btn primario" onClick={() => editar('bancos')}>Adicionar banco</button>
-        <button class="btn secundario" onClick={() => navegar('/ajustes/backup')}>Importar backup</button>
+        <button class="btn primario" onClick={() => navegar('/atualizar')}>Tenho um arquivo com meus dados</button>
+        <button class="btn secundario" onClick={() => editar('bancos')}>Adicionar banco</button>
       </Vazio>
     </div>
   );
 
-  const fim = periodo(M).fim;
   const g = possoGastar(d, h);
   const p = g.plano;
   const al = alertas(d, h, ultimoBackupEm);
-  const pc = porCategoria(gastosDoMes(d, M));
+  const mesCal = ymDe(h);
+  const pc = porCategoria(gastosDoMes(d, mesCal));
   const reserva = saldoCaixinha(d, 'reserva'), desejos = saldoCaixinha(d, 'desejos');
-  const corDeb = g.livreSemana <= 0 ? 'var(--nao)' : g.livreSemana < g.valorSemanal * 0.2 ? 'var(--atencao)' : 'var(--ok)';
+  const pendentes = contasPendentes(d, h).filter((c) => c.tipo === 'saida');
+  const usaMetodo = !semMetodo(d, p.comDivida) || p.ajustado;
+  const negativo = g.previstoFim < 0;
+  const vs = vales(d);
+  const t = g.teto;
+  const usado = t ? t.fixo + t.compras : 0;
+  const conferido = Object.values(d.conferido ?? {}).sort().at(-1);
 
   return (
     <div class="tela">
-      <Topo nome={d.perfil.nome} M={M} />
+      <Topo nome={d.perfil.nome}>
+        <button class="icone-btn" aria-label={prefs.esconderValores ? 'Mostrar valores' : 'Esconder valores'} onClick={() => setPrefs({ esconderValores: !prefs.esconderValores })}>
+          {prefs.esconderValores ? <EyeOff size={22} /> : <Eye size={22} />}
+        </button>
+      </Topo>
 
-      <section aria-label="Saldo">
-        <div class="destaque-topo">
-          <span class="rotulo">Nos bancos agora</span>
-          <button class="icone-btn" aria-label={prefs.esconderValores ? 'Mostrar valores' : 'Esconder valores'} onClick={() => setPrefs({ esconderValores: !prefs.esconderValores })}>
-            {prefs.esconderValores ? <EyeOff size={20} /> : <Eye size={20} />}
-          </button>
-        </div>
-        <div class="numero-grande"><V v={saldoTotal(d)} /></div>
-        <p class="pequeno cinza">Previsto para {ddmm(fim)}, depois das contas: <V v={d.bancos.reduce((a, b) => a + saldoPrevisto(d, b, h, fim), 0)} /></p>
-        <div class="carrossel" role="list">
-          {d.bancos.map((b) => (
-            <button role="listitem" class="cartao-banco" style={{ '--cor': b.cor } as any} onClick={() => setBanco(b)}>
-              <span class="cb-nome">{b.nome}</span>
-              <span class="cb-saldo"><V v={saldoBanco(d, b)} /></span>
-              <span class="cb-quando">previsto em {ddmm(fim)}: <V v={saldoPrevisto(d, b, h, fim)} /></span>
-            </button>
-          ))}
-          <button class="cartao-banco novo" onClick={() => editar('bancos')}><Plus size={22} /><span>Adicionar banco</span></button>
-        </div>
-        {(reserva !== 0 || desejos !== 0 || p.reserva > 0) && <div class="duas-col">
-          <div class="mini"><span class="rotulo">Reserva</span><strong class="reserva-txt"><V v={reserva} /></strong></div>
-          <div class="mini"><span class="rotulo">Desejos</span><strong class="desejos-txt"><V v={desejos} /></strong></div>
-        </div>}
-      </section>
-
-      <section class="cartao" aria-label="Quanto posso gastar">
-        <h3 class="titulo-bloco">Quanto posso gastar até o salário</h3>
-        <div class="duas-col">
-          <div><span class="rotulo">Débito e Pix</span><div class="numero-medio" style={{ color: corDeb }}><V v={g.debito} /></div></div>
-          <div><span class="rotulo">Crédito ({g.teto ? g.teto.cartao.nome : 'sem cartão'})</span><div class="numero-medio"><V v={g.credito} /></div></div>
-        </div>
-        <Barra v={p.minhas ? g.gasto / p.minhas : 0} cor="var(--minhas)" />
-        <p class="pequeno cinza">{p.minhas > 0
-          ? <>Nesta semana, até {dataCurta(g.fimSemana)}: <strong><V v={Math.max(0, g.livreSemana)} /></strong> · semana {g.semanaAtual} de {g.semanas}</>
-          : 'Cadastre o salário em Lançamentos > Fixos para o app calcular.'}</p>
-        {g.limitadoPeloSaldo && p.minhas > 0 && <p class="pequeno atencao-txt">O valor está menor porque o saldo previsto dos bancos não cobre tudo.</p>}
-        {g.teto?.travado && <p class="pequeno atencao-txt">No crédito, assinaturas e parcelas já passam do teto de <V v={g.teto.teto} />.</p>}
-        <button class="btn secundario" onClick={() => setVerif(true)}>Posso gastar?</button>
+      <section class={'heroi' + (negativo ? ' negativo' : '')} aria-label="Quanto posso gastar">
+        <span>{negativo ? 'Falta para pagar as contas' : `Livre para gastar até ${ddmm(g.fim)}`}</span>
+        <strong class="heroi-valor"><V v={negativo ? -g.previstoFim : g.debito} /></strong>
+        {!negativo && <span class="heroi-dia">cerca de <V v={g.porDia} /> por dia, por {g.diasRestantes} {g.diasRestantes === 1 ? 'dia' : 'dias'}</span>}
+        <button class="heroi-conta" aria-expanded={conta} onClick={() => setConta(!conta)}>De onde vem esse número <ChevronDown size={16} style={{ transform: conta ? 'rotate(180deg)' : '' }} /></button>
+        {conta && <dl class="heroi-linhas">
+          <div><dt>Tenho nas contas</dt><dd><V v={g.tenho} /></dd></div>
+          {g.aReceber > 0 && <div><dt>Ainda vai entrar</dt><dd><V v={g.aReceber} sinal="+" /></dd></div>}
+          <div><dt>Contas que faltam pagar</dt><dd><V v={g.aPagar} sinal="−" /></dd></div>
+          {g.guardar > 0 && <div><dt>Para guardar</dt><dd><V v={g.guardar} sinal="−" /></dd></div>}
+        </dl>}
+        <button class="heroi-btn" onClick={() => setVerif(true)}>Posso gastar?</button>
       </section>
 
       {al.length > 0 && <section aria-label="Avisos" class="pilha">
@@ -92,13 +79,37 @@ export function Inicio() {
             {a.nivel === 'nao' ? <CircleAlert size={20} /> : <TriangleAlert size={20} />}
             <span>{a.texto}</span>
             {a.acao === 'backup' && <button class="link" onClick={() => exportarBackup(d)}>Exportar agora</button>}
-            {a.acao === 'lancamentos' && <button class="link" onClick={() => navegar('/lancamentos')}>Ver</button>}
+            {a.acao === 'lancamentos' && <button class="link" onClick={() => navegar('/contas')}>Ver</button>}
             {a.acao === 'ajustar' && <button class="link" onClick={() => setAjuste(true)}>Ajustar</button>}
           </div>
         ))}
       </section>}
 
-      <section class="cartao" aria-label="Plano do mês">
+      <section class="cartao sem-pad" aria-label="Próximas contas">
+        <div class="destaque-topo pad"><h3 class="titulo-bloco">Próximas contas</h3><button class="link" onClick={() => navegar('/contas')}>{pendentes.length > 3 ? `Ver todas (${pendentes.length})` : 'Ver contas'}</button></div>
+        {pendentes.length === 0 && <p class="cinza pad">Nenhuma conta para pagar agora. 🎉</p>}
+        {pendentes.slice(0, 3).map((c) => <LinhaConta key={c.chave} c={c} onPagar={setPagar} onAbrir={() => navegar('/contas')} />)}
+      </section>
+
+      <section class="cartao sem-pad" aria-label="Meu dinheiro">
+        <div class="destaque-topo pad"><h3 class="titulo-bloco">Meu dinheiro</h3><strong><V v={saldoTotal(d)} /></strong></div>
+        {bancosDe(d).map((b) => <LinhaSaldo b={b} onClick={() => setBanco(b)} />)}
+        {(reserva !== 0 || desejos !== 0) && <p class="pequeno cinza pad">Separado: Reserva <V v={reserva} /> e Desejos <V v={desejos} />.</p>}
+        {vs.length > 0 && <>
+          <div class="destaque-topo pad divisor"><h3 class="titulo-bloco">Vales</h3><strong><V v={vs.reduce((a, b) => a + saldoBanco(d, b), 0)} /></strong></div>
+          {vs.map((b) => <LinhaSaldo b={b} onClick={() => setBanco(b)} />)}
+        </>}
+        <button class="linha-atualizar" onClick={() => navegar('/atualizar')}><RefreshCw size={16} /><span>{conferido ? `Conferido com o banco até ${ddmm(conferido)}` : 'Atualize com o extrato do banco'}</span><strong>Atualizar</strong></button>
+      </section>
+
+      {t && <button class="cartao cartao-resumo" onClick={() => navegar('/cartao')} aria-label="Ver cartão">
+        <div class="destaque-topo"><h3 class="titulo-bloco">{t.cartao.nome}</h3><ChevronRight size={18} class="cinza" /></div>
+        <div class="destaque-topo"><span class="cinza pequeno">Fatura de {nomeMes(t.Fa).toLowerCase()} até agora</span><strong><V v={usado} /></strong></div>
+        {t.teto > 0 && <><Barra v={usado / t.teto} cor={usado > t.teto ? 'var(--nao)' : 'var(--minhas)'} />
+          <span class="pequeno cinza">{t.espaco! > 0 ? <>Ainda pode gastar <strong class="forte"><V v={g.credito} /></strong> do teto de <V v={t.teto} /></> : <>Já passou do teto de <V v={t.teto} /></>}</span></>}
+      </button>}
+
+      {usaMetodo && <section class="cartao" aria-label="Plano do mês">
         <div class="destaque-topo"><h3 class="titulo-bloco">Plano de {nomeMes(M).toLowerCase()}</h3><button class="link" onClick={() => setAjuste(true)}>Ajustar este mês</button></div>
         <LinhaPlano nome="Entrou" valor={p.renda + p.extras} />
         <LinhaPlano nome="Contas" valor={p.contas} cor={CORES_CAIXINHA.contas} />
@@ -107,24 +118,33 @@ export function Inicio() {
         <LinhaPlano nome="Desejos" valor={p.desejos} cor={CORES_CAIXINHA.desejos} alvo={p.alvo.desejos} feito={depositadoNoMes(d, 'desejos', M)} cx="desejos" />
         {p.deficit > 0 && <p class="pequeno nao-txt">As contas passam do que entrou em <V v={p.deficit} />.</p>}
         {p.ajustado && <p class="pequeno cinza">Valores ajustados só para este mês.</p>}
-      </section>
-
-      {pc.total > 0 && <section class="cartao" aria-label="Gastos do mês">
-        <div class="destaque-topo"><h3 class="titulo-bloco">Gastos do mês</h3><button class="link" onClick={() => navegar('/insights')}>Ver extrato</button></div>
-        <div class="rosca-mini">
-          <Rosca total={pc.total} fatias={pc.itens.map((i) => ({ id: i.categoria, nome: cat(i.categoria).nome, valor: i.valor, cor: cat(i.categoria).cor }))} onFatia={(c) => navegar(`/insights?cat=${c}`)} />
-          <div class="legenda">
-            {pc.itens.slice(0, 4).map((i) => (
-              <div class="linha-lista compacta"><IconeCategoria id={i.categoria} tam={28} /><span class="ll-meio"><strong>{cat(i.categoria).nome}</strong><small>{pct(i.pct * 100)}</small></span><span class="ll-valor"><V v={i.valor} /></span></div>
-            ))}
-          </div>
-        </div>
       </section>}
 
+      {pc.total > 0 && <section class="cartao" aria-label="Gastos do mês">
+        <div class="destaque-topo"><h3 class="titulo-bloco">Gastos de {nomeMes(mesCal).toLowerCase()}</h3><button class="link" onClick={() => navegar('/insights')}>Ver mais</button></div>
+        <strong class="numero-medio"><V v={pc.total} /></strong>
+        <div class="barra-dividida" aria-hidden="true">{pc.itens.map((i) => <span style={{ flex: i.valor, background: cat(i.categoria).cor }} />)}</div>
+        <div>{pc.itens.slice(0, 4).map((i) => (
+          <button class="linha-lista compacta clicavel" onClick={() => navegar(`/extrato?mes=${mesCal}&cat=${i.categoria}`)}><IconeCategoria id={i.categoria} tam={30} /><span class="ll-meio"><strong>{cat(i.categoria).nome}</strong></span><span class="cinza pequeno">{pct(i.pct * 100)}</span><span class="ll-valor"><V v={i.valor} /></span></button>
+        ))}</div>
+      </section>}
+
+      <PagarSheet conta={pagar} onFechar={() => setPagar(null)} />
       <PainelBanco banco={banco} onFechar={() => setBanco(null)} />
       <Verificador aberto={verif} onFechar={() => setVerif(false)} />
       <AjusteMes aberto={ajuste} onFechar={() => setAjuste(false)} />
     </div>
+  );
+}
+
+function LinhaSaldo({ b, onClick }: { b: Banco; onClick: () => void }) {
+  const { dados: d } = useEstado();
+  return (
+    <button class="linha-lista clicavel" onClick={onClick}>
+      <span class="sigla" style={{ background: b.cor }} aria-hidden="true">{b.tipo === 'vale' ? (/aliment|mercado/i.test(b.nome) ? <ShoppingCart size={18} /> : <UtensilsCrossed size={18} />) : b.nome[0]?.toUpperCase()}</span>
+      <span class="ll-meio"><strong>{b.nome}</strong><small>{b.tipo === 'poupanca' ? 'Poupança' : b.tipo === 'vale' ? 'Só para comida' : 'Conta corrente'}</small></span>
+      <span class="ll-valor"><V v={saldoBanco(d, b)} /></span><ChevronRight size={18} class="cinza" />
+    </button>
   );
 }
 
@@ -138,7 +158,7 @@ function LinhaPlano({ nome, valor, cor, alvo, feito, cx }: { nome: string; valor
       <span class="ll-meio"><strong>{nome}</strong>{alvo != null && valor < alvo - 0.005 && <small class="atencao-txt">o método pede <V v={alvo} /></small>}{cx && feito ? <small class="ok-txt">guardado <V v={feito} /></small> : null}</span>
       <span class="ll-valor"><V v={valor} /></span>
       {cx && falta > 0.005 && <button class="link" onClick={() => setGuardar(true)}>Guardar</button>}
-      {cx && guardar && <GuardarSheet cx={cx} valor={falta} onFechar={() => setGuardar(false)} bancos={d.bancos} />}
+      {cx && guardar && <GuardarSheet cx={cx} valor={falta} onFechar={() => setGuardar(false)} bancos={correntes(d)} />}
     </div>
   );
 }
@@ -186,14 +206,9 @@ function AjusteMes({ aberto, onFechar }: { aberto: boolean; onFechar: () => void
   );
 }
 
-function Topo({ nome, M }: { nome: string; M: string }) {
-  const p = periodo(M);
-  return (
-    <header class="topo">
-      <div><h1>{nome ? `Oi, ${nome}` : 'Oi!'}</h1><span class="cinza">{nomeMes(M)} · {ddmm(p.ini)} a {ddmm(p.fim)}</span></div>
-      <button class="icone-btn" aria-label="Ajustes" onClick={() => navegar('/ajustes')}><Settings size={22} /></button>
-    </header>
-  );
+function Topo({ nome, children }: { nome: string; children?: ComponentChildren }) {
+  const h = hoje();
+  return <header class="topo"><div><h1>{nome ? `Oi, ${nome}` : 'Oi!'}</h1><span class="cinza">{diaSemana(h)}, {dataLonga(h)}</span></div>{children}</header>;
 }
 
 function PainelBanco({ banco, onFechar }: { banco: Banco | null; onFechar: () => void }) {
@@ -203,23 +218,24 @@ function PainelBanco({ banco, onFechar }: { banco: Banco | null; onFechar: () =>
   const b = d.bancos.find((x) => x.id === banco.id) ?? banco;
   const h = hoje();
   const atual = saldoBanco(d, b);
+  const ehCorrente = !b.tipo || b.tipo === 'corrente', vale = b.tipo === 'vale';
   const movs = d.lancamentos.filter((m) => m.status === 'pago' && (m.contaId === b.id || m.paraId === b.id) && m.data > b.inicioEm).sort((a, c) => c.data.localeCompare(a.data)).slice(0, 6);
   return (
     <Sheet aberto onFechar={() => { setNovo(null); onFechar(); }} titulo={b.nome}>
       <div class="pilha">
-        <div class="duas-col">
+        <div class={ehCorrente ? 'duas-col' : ''}>
           <div><span class="rotulo">Agora</span><div class="numero-medio"><V v={atual} /></div></div>
-          <div><span class="rotulo">Previsto em {ddmm(periodo(mesAtual(h)).fim)}</span><div class="numero-medio cinza"><V v={saldoPrevisto(d, b, h, periodo(mesAtual(h)).fim)} /></div></div>
+          {ehCorrente && <div><span class="rotulo">Previsto em {ddmm(periodo(mesAtual(h)).fim)}</span><div class="numero-medio cinza"><V v={saldoPrevisto(d, b, h, periodo(mesAtual(h)).fim)} /></div></div>}
         </div>
         {novo == null
-          ? <button class="btn secundario" onClick={() => setNovo(atual)}>O app do banco mostra outro valor</button>
+          ? <button class="btn secundario" onClick={() => setNovo(atual)}>{vale ? 'Atualizar o saldo do vale' : 'O app do banco mostra outro valor'}</button>
           : <div class="pilha">
               <Campo rotulo="Saldo que aparece no app do banco"><InputDinheiro valor={novo} onValor={setNovo} autoFocus /></Campo>
-              <p class="pequeno cinza">Diferença de <V v={novo - atual} />. Talvez falte lançar algum gasto. Se preferir, o app cria um "ajuste de saldo" com a diferença.</p>
-              <div class="linha-botoes">
+              <p class="pequeno cinza">{vale ? <>{novo < atual ? 'Você gastou ' : 'Entrou '}<V v={Math.abs(novo - atual)} /> desde a última vez. O app lança essa diferença sozinho.</> : <>Diferença de <V v={novo - atual} />. Talvez falte lançar algum gasto. Se preferir, o app cria um "ajuste de saldo" com a diferença.</>}</p>
+              {vale ? <button class="btn primario" onClick={() => { atualizarVale(b, r2(novo - atual)); setNovo(null); }}>Salvar saldo</button> : <div class="linha-botoes">
                 <button class="btn secundario" onClick={() => { setNovo(null); onFechar(); emit('lancar', { contaId: b.id, valor: Math.abs(novo - atual) }); }}>Lançar o que falta</button>
                 <button class="btn primario" onClick={() => { ajustarSaldo(b.id, novo - atual); setNovo(null); }}>Criar ajuste</button>
-              </div>
+              </div>}
             </div>}
         <div class="cartao sem-pad">
           <h3 class="titulo-bloco pad">Últimas movimentações</h3>
@@ -234,7 +250,8 @@ function PainelBanco({ banco, onFechar }: { banco: Banco | null; onFechar: () =>
             );
           }) : <p class="cinza pad">Nada lançado ainda.</p>}
         </div>
-        <button class="link" onClick={() => { onFechar(); navegar('/lancamentos?aba=contas'); }}>Editar bancos <ChevronRight size={16} /></button>
+        <button class="btn secundario" onClick={() => { onFechar(); navegar(`/extrato?conta=${vale ? 'vales' : b.id}`); }}>Ver extrato completo</button>
+        <button class="link" onClick={() => { onFechar(); editar('bancos', { ...b, tipo: b.tipo ?? 'corrente' }); }}>Editar {b.nome}</button>
       </div>
     </Sheet>
   );
@@ -262,7 +279,7 @@ function Verificador({ aberto, onFechar }: { aberto: boolean; onFechar: () => vo
         <button class="btn primario" onClick={() => valor > 0 ? setRes(verificarGasto(d, hoje(), { forma, valor, parcelas: parc, temJuros: juros })) : toast('Digite o valor.')}>Verificar</button>
         {res && <div class={'resposta ' + res.nivel}>
           <strong>{res.titulo}</strong><p>{res.frase}</p>
-          {res.ok && forma !== 'desejo' && <button class="btn secundario" onClick={() => { fechar(); emit('lancar', { tipo: 'saida', valor, descricao: desc, contaId: forma === 'credito' ? d.metodo.cartaoDoMetodoId || d.cartoes[0]?.id : d.bancos[0]?.id }); }}>Comprei, lançar</button>}
+          {res.ok && forma !== 'desejo' && <button class="btn secundario" onClick={() => { fechar(); emit('lancar', { tipo: 'saida', valor, descricao: desc, contaId: forma === 'credito' ? d.metodo.cartaoDoMetodoId || d.cartoes[0]?.id : correntes(d)[0]?.id }); }}>Comprei, lançar</button>}
         </div>}
       </div>
     </Sheet>

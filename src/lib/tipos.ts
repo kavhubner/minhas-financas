@@ -10,8 +10,10 @@ export type Categoria =
 export const CAIXINHAS = ['reserva', 'desejos'] as const;
 export type CaixinhaId = typeof CAIXINHAS[number];
 
-export interface Banco { id: ID; nome: string; cor: string; saldoInicial: number; inicioEm: ISODate /* saldo no fim deste dia */ }
-export interface Cartao { id: ID; nome: string; bancoId: ID; limite: number; diaFechamento: number; diaVencimento: number }
+/** corrente: dinheiro do dia a dia; poupanca: guardado; vale: só para comida, fora do saldo. */
+export type TipoBanco = 'corrente' | 'poupanca' | 'vale';
+export interface Banco { id: ID; nome: string; cor: string; tipo?: TipoBanco; saldoInicial: number; inicioEm: ISODate /* saldo no fim deste dia */ }
+export interface Cartao { id: ID; nome: string; bancoId: ID; limite: number; diaFechamento: number; diaVencimento: number; debitoAutomatico?: boolean }
 
 export type Status = 'pago' | 'previsto' | 'pulado';
 export interface Lancamento {
@@ -30,6 +32,8 @@ export interface Lancamento {
   faturaPaga?: YM;
   parcela?: { n: number; total: number; grupo: ID };
   local?: string; observacao?: string;
+  /** texto original do extrato do banco, para reconhecer o mesmo lugar na próxima leitura */
+  bruto?: string;
   origem: 'manual' | 'importado' | 'recorrencia';
   criadoEm?: string;
 }
@@ -77,6 +81,8 @@ export interface Dados {
   recorrencias: Recorrencia[];
   desejos: Desejo[];
   meses: Record<YM, Mes>;
+  /** até que dia cada conta já foi conferida com o extrato do banco */
+  conferido?: Record<ID, ISODate>;
 }
 export interface Backup { app: 'minhas-financas'; schema: 2; exportadoEm: string; dados: Dados }
 

@@ -1,8 +1,10 @@
-import { useRef, useState } from 'preact/hooks';
-import { ChevronLeft, ChevronRight } from 'lucide-preact';
-import { useEstado, mudar, mudarMes, substituirTudo, marcarBackup, apagarTudo, mesclarLancamentos, hoje } from '../store';
-import { Campo, InputDinheiro, Sheet, toast, navegar, emit } from '../ui/base';
-import { lerBackup, lerLancamentos, montarBackup } from '../lib/backup';
+import { useState } from 'preact/hooks';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-preact';
+import { useEstado, mudar, marcarBackup, apagarTudo, hoje } from '../store';
+import { V, Campo, InputDinheiro, toast, navegar, emit } from '../ui/base';
+import { montarBackup } from '../lib/backup';
+import { limiteDoCartao, saldoBanco } from '../lib/motor';
+import { editar } from './cadastros';
 import { haQuanto, dataLonga } from '../lib/formato';
 import type { Dados } from '../lib/tipos';
 import { hashPin } from './Pin';
@@ -28,32 +30,11 @@ export function Ajustes({ secao }: { secao?: string }) {
   if (secao === 'backup') return <BackupTela />;
   if (secao === 'instalar') return <Instalar />;
   if (secao === 'apagar') return <Apagar />;
-  return <Menu />;
-}
-
-function Menu() {
-  const { dados: d, ultimoBackupEm } = useEstado();
-  const item = (rota: string, nome: string, info?: string) => (
-    <button class="linha-lista clicavel" onClick={() => navegar('/ajustes/' + rota)}><span class="ll-meio"><strong>{nome}</strong></span>{info && <span class="cinza pequeno">{info}</span>}<ChevronRight size={18} /></button>
-  );
-  return (
-    <div class="tela">
-      <header class="topo"><button class="voltar" onClick={() => navegar('/')}><ChevronLeft size={20} /> Início</button></header>
-      <h1>Ajustes</h1>
-      <div class="cartao sem-pad grupo">{item('perfil', 'Perfil', d.perfil.nome)}{item('metodo', 'Método')}</div>
-      <div class="cartao sem-pad grupo">
-        <button class="linha-lista clicavel" onClick={() => navegar('/lancamentos?aba=fixos')}><span class="ll-meio"><strong>Contas fixas, salário e parcelas</strong></span><span class="cinza pequeno">{d.recorrencias.length}</span><ChevronRight size={18} /></button>
-        <button class="linha-lista clicavel" onClick={() => navegar('/lancamentos?aba=contas')}><span class="ll-meio"><strong>Bancos e cartões</strong></span><span class="cinza pequeno">{d.bancos.length + d.cartoes.length}</span><ChevronRight size={18} /></button>
-      </div>
-      <div class="cartao sem-pad grupo">{item('backup', 'Backup', ultimoBackupEm ? haQuanto(ultimoBackupEm) : 'nunca')}{item('seguranca', 'Segurança', d.perfil.pinHash ? 'PIN ligado' : 'sem PIN')}{item('instalar', 'Instalar o app')}</div>
-      <div class="cartao sem-pad grupo"><button class="linha-lista clicavel perigo-txt" onClick={() => navegar('/ajustes/apagar')}><span class="ll-meio"><strong>Apagar todos os dados</strong></span></button></div>
-      <p class="cinza pequeno centro">Seus dados ficam só neste aparelho.</p>
-    </div>
-  );
+  return <Bancos />;
 }
 
 const Volta = ({ titulo }: { titulo: string }) => (
-  <><header class="topo"><button class="voltar" onClick={() => navegar('/ajustes')}><ChevronLeft size={20} /> Ajustes</button></header><h1>{titulo}</h1></>
+  <><header class="topo"><button class="voltar" onClick={() => navegar('/mais')}><ChevronLeft size={20} /> Mais</button></header><h1>{titulo}</h1></>
 );
 
 function Perfil() {
@@ -81,8 +62,7 @@ function Metodo() {
     <div class="tela"><Volta titulo="Método" />
       <section class="cartao form">
         <h3 class="titulo-bloco">Renda</h3>
-        <p class="pequeno cinza">O salário vem da conta fixa do tipo Renda, em Lançamentos &gt; Fixos. Os percentuais abaixo valem para todos os meses; para mudar só um mês, use "Ajustar este mês" no Início.</p>
-        <Campo rotulo="VR (vale-refeição)"><InputDinheiro valor={m.vr} onValor={(v) => up((x) => { x.vr = v; })} /></Campo>
+        <p class="pequeno cinza">O salário vem da conta fixa do tipo Renda, em Contas &gt; Todo mês. Os percentuais abaixo valem para todos os meses; para mudar só um mês, use "Ajustar este mês" no Início. Com tudo em 0, o que sobra das contas fica livre para gastar.</p>
       </section>
       <section class="cartao form">
         <h3 class="titulo-bloco">Percentuais normais (% do salário)</h3>
@@ -114,57 +94,44 @@ function Metodo() {
 
 function BackupTela() {
   const { dados: d, ultimoBackupEm } = useEstado();
-  const inBackup = useRef<HTMLInputElement>(null);
-  const inLanc = useRef<HTMLInputElement>(null);
-  const [previa, setPrevia] = useState<Dados | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-  const [convertido, setConvertido] = useState(false);
-
-  async function ler(f: File) { try { return JSON.parse(await f.text()); } catch { return null; } }
   return (
     <div class="tela"><Volta titulo="Backup" />
-      <p class="texto">Sem servidor, cada aparelho guarda a própria cópia. O backup é um arquivo com tudo, para guardar ou passar para o outro aparelho.</p>
+      <p class="texto">Seus dados ficam só neste aparelho. O backup é um arquivo com tudo, para guardar, passar para outro aparelho ou mandar no chat do Claude.</p>
       <div class="cartao pilha">
         <button class="btn primario" onClick={() => exportarBackup(d)}>Exportar backup</button>
         <small class="cinza centro">Último backup: {ultimoBackupEm ? `${dataLonga(ultimoBackupEm.slice(0, 10))} (${haQuanto(ultimoBackupEm)})` : 'nunca'}</small>
       </div>
-      <div class="cartao pilha">
-        <button class="btn secundario" onClick={() => inBackup.current?.click()}>Importar backup</button>
-        <small class="cinza">Substitui tudo neste aparelho pelos dados do arquivo.</small>
-        <button class="btn secundario" onClick={() => inLanc.current?.click()}>Importar lançamentos</button>
-        <small class="cinza">Para o arquivo da fatura que o Claude preparar. Junta ao extrato sem apagar nada.</small>
-      </div>
-      {erro && <p class="erro">{erro}</p>}
-      <input ref={inBackup} type="file" accept=".json,application/json" hidden onChange={async (e) => {
-        const f = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
-        const j = await ler(f); const r = lerBackup(j);
-        if (!r.ok) { setErro(j ? r.erro : 'Não consegui ler esse arquivo.'); return; }
-        setErro(null); setPrevia(r.dados); setConvertido(r.convertido);
-      }} />
-      <input ref={inLanc} type="file" accept=".json,application/json" hidden onChange={async (e) => {
-        const f = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
-        const j = await ler(f); const r = lerLancamentos(j);
-        if (!r.ok) { setErro(j ? r.erro : 'Não consegui ler esse arquivo.'); return; }
-        setErro(null);
-        const res = mesclarLancamentos(r.lancamentos);
-        const fat = r.fatura;
-        const cartaoId = fat?.cartaoId ?? d.metodo.cartaoDoMetodoId ?? d.cartoes[0]?.id;
-        if (fat && cartaoId) mudarMes(fat.mes, (m) => { m.faturaReal = { ...(m.faturaReal ?? {}), [cartaoId]: fat.total }; });
-        toast(`${res.novos} novos e ${res.atualizados} atualizados`);
-      }} />
-      <Sheet aberto={!!previa} onFechar={() => setPrevia(null)} titulo="Importar backup"
-        rodape={<div class="linha-botoes"><button class="btn secundario" onClick={() => setPrevia(null)}>Cancelar</button><button class="btn primario" onClick={() => { substituirTudo(previa!); setPrevia(null); toast('Dados importados'); navegar('/'); }}>Substituir tudo</button></div>}>
-        {previa && <div class="pilha">
-          <p class="texto">O arquivo tem:</p>
-          <ul class="resumo">
-            <li><strong>{previa.bancos.length}</strong> bancos</li><li><strong>{previa.cartoes.length}</strong> cartões</li>
-            <li><strong>{previa.lancamentos.length}</strong> lançamentos</li><li><strong>{previa.recorrencias.length}</strong> contas fixas</li>
-            <li><strong>{previa.desejos.length}</strong> desejos</li>
-          </ul>
-          {convertido && <p class="pequeno cinza">Este backup é da versão antiga do app e foi convertido para a nova.</p>}
-          <p class="pequeno atencao-txt">O que está neste aparelho agora será substituído.</p>
-        </div>}
-      </Sheet>
+      <button class="btn secundario" onClick={() => navegar('/atualizar')}>Colocar um backup no app</button>
+    </div>
+  );
+}
+
+function Bancos() {
+  const { dados: d } = useEstado();
+  const h = hoje();
+  const nomeTipo = { corrente: 'conta corrente', poupanca: 'poupança', vale: 'vale' };
+  return (
+    <div class="tela"><Volta titulo="Bancos, cartões e vales" />
+      <section class="cartao sem-pad">
+        <div class="destaque-topo pad"><h3 class="titulo-bloco">Contas e vales</h3><button class="link" onClick={() => editar('bancos')}><Plus size={18} /> Nova</button></div>
+        {d.bancos.map((b) => (
+          <button class="linha-lista clicavel" onClick={() => editar('bancos', { ...b, tipo: b.tipo ?? 'corrente' })}>
+            <i class="bolinha grande" style={{ background: b.cor }} />
+            <span class="ll-meio"><strong>{b.nome}</strong><small>{nomeTipo[b.tipo ?? 'corrente']}</small></span>
+            <span class="ll-valor"><V v={saldoBanco(d, b)} /></span><ChevronRight size={18} />
+          </button>
+        ))}
+      </section>
+      <section class="cartao sem-pad">
+        <div class="destaque-topo pad"><h3 class="titulo-bloco">Cartões de crédito</h3><button class="link" onClick={() => editar('cartoes')}><Plus size={18} /> Novo</button></div>
+        {d.cartoes.length === 0 && <p class="cinza pad">Nenhum cartão.</p>}
+        {d.cartoes.map((c) => (
+          <button class="linha-lista clicavel" onClick={() => editar('cartoes', c)}>
+            <span class="ll-meio"><strong>{c.nome}</strong><small>fecha dia {c.diaFechamento} · vence dia {c.diaVencimento}</small></span>
+            <span class="ll-valor"><V v={limiteDoCartao(d, c, h).livre} /></span><ChevronRight size={18} />
+          </button>
+        ))}
+      </section>
     </div>
   );
 }
