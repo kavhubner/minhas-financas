@@ -36,12 +36,12 @@ export function Contas({ params }: { params: URLSearchParams }) {
 const prazo = (h: string, venc: string) => {
   const n = diffDias(h, venc);
   if (n < -1) return `venceu há ${-n} dias`;
-  return n === -1 ? 'venceu ontem' : n === 0 ? 'vence hoje' : n === 1 ? 'vence amanhã' : `vence em ${n} dias`;
+  return n === -1 ? 'venceu ontem' : n === 0 ? 'vence hoje' : n === 1 ? 'vence amanhã' : `em ${n} dias`;
 };
 export const comoPaga = (d: Dados, c: Conta) => {
   const banco = nomeConta(d, c.contaId);
-  if (c.cartao?.debitoAutomatico || /autom/i.test(c.recorrencia?.forma ?? '')) return `débito automático no ${banco}`;
-  return c.recorrencia?.forma ? `${c.recorrencia.forma} pelo ${banco}` : banco;
+  if (c.cartao?.debitoAutomatico || /autom/i.test(c.recorrencia?.forma ?? '')) return `automático, ${banco}`;
+  return c.recorrencia?.forma ? `${c.recorrencia.forma}, ${banco}` : banco;
 };
 
 /** Uma conta: data à esquerda, o que é no meio, valor e botão à direita. */
@@ -98,7 +98,7 @@ function DoMes({ M }: { M: YM }) {
       <section class="cartao">
         <span class="rotulo">Falta pagar</span>
         <div class="numero-grande"><V v={soma(pendentes)} /></div>
-        <Barra v={saidas.length ? nPagas / saidas.length : 0} cor="var(--ok)" />
+        <Barra v={saidas.length ? nPagas / saidas.length : 0}  />
         <p class="pequeno cinza">{saidas.length === 0 ? 'Nenhuma conta neste mês.' : pendentes.length === 0 ? 'Tudo pago neste mês. 🎉' : `${nPagas} de ${saidas.length} contas pagas`}</p>
       </section>
 
@@ -117,7 +117,6 @@ function DoMes({ M }: { M: YM }) {
       </section>}
 
       <button class="btn secundario" onClick={() => editar('recorrencias')}><Plus size={18} /> Nova conta de todo mês</button>
-      <p class="pequeno cinza centro">Toque no nome de uma conta para mudar o valor do mês ou editar.</p>
 
       <PagarSheet conta={pagar} onFechar={() => setPagar(null)} />
       <MenuConta conta={menu} onFechar={() => setMenu(null)} />
