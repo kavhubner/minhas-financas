@@ -163,8 +163,16 @@ export function faturasEmAberto(d: Dados, c: Cartao, hoje: ISODate) {
   }
   return out;
 }
+/** O que já foi comprado nesta fatura e o que ainda deve cair nela (assinaturas do mês). */
+export function partesDaFatura(d: Dados, c: Cartao, F: YM, hoje: ISODate) {
+  const f = fatura(d, c, F);
+  const aCair = soma(f.itens.filter((l) => l.status === 'previsto' && l.data > hoje).map((l) => (l.tipo === 'entrada' ? -l.valor : l.valor)));
+  return { ...f, comprado: f.real ? f.valor : r2(f.valor - aCair), aCair: f.real ? 0 : aCair };
+}
+/** Limite: compras feitas e parcelas futuras ocupam o limite; assinaturas que ainda não caíram, não. */
 export function limiteDoCartao(d: Dados, c: Cartao, hoje: ISODate) {
-  const usado = soma(faturasEmAberto(d, c, hoje).map((f) => f.valor));
+  const Fa = faturaAberta(c, hoje);
+  const usado = soma(Array.from({ length: 28 }, (_, i) => partesDaFatura(d, c, addMeses(Fa, i - 3), hoje)).filter((f) => !f.paga).map((f) => f.comprado));
   return { usado, livre: Math.max(0, r2(c.limite - usado)) };
 }
 /** O teto do método: quanto ainda dá para gastar no cartão neste ciclo. */
@@ -217,6 +225,17 @@ export function contasPendentes(d: Dados, hoje: ISODate): Conta[] {
   return [addMeses(M, -1), M].flatMap((m) => contasDoMes(d, m, hoje)).filter((c) => c.status === 'previsto' && c.valor > 0)
     .sort((a, b) => a.vencimento.localeCompare(b.vencimento));
 }
+/** Último mês com todas as contas pagas, a partir do atual. Nulo se ainda falta alguma. */
+export function ultimoMesPago(d: Dados, hoje: ISODate): YM | null {
+  let ult: YM | null = null;
+  if (contasPendentes(d, hoje).some((c) => c.tipo === 'saida')) return ult;
+  for (let M = mesAtual(hoje), i = 0; i < 12; i++, M = addMeses(M, 1)) {
+    const saidas = contasDoMes(d, M, hoje).filter((c) => c.tipo === 'saida' && c.status !== 'pulado');
+    if (!saidas.length || saidas.some((c) => c.status !== 'pago')) break;
+    ult = M;
+  }
+  return ult;
+}
 /** Sem percentuais, o que sobra das contas fica livre em vez de ir para as caixinhas. */
 export const semMetodo = (d: Dados, comDivida = false) => { const p = comDivida ? d.metodo.pctComDivida : d.metodo.pct; return !p.minhas && !p.reserva && !p.desejos; };
 
@@ -253,11 +272,25 @@ export function plano(d: Dados, M: YM, hoje: ISODate): Plano {
   if (aj?.desejos != null) desejos = aj.desejos;
   return { M, renda, rendaConfirmada, extras, contas: saidas, minhas, reserva, desejos, sobra, deficit: Math.max(0, r2(saidas - renda - extras)), comDivida, alvo, ajustado: !!aj && Object.values(aj).some((v) => v != null) };
 }
-export const projecao = (d: Dados, hoje: ISODate, n: number) => Array.from({ length: n }, (_, i) => plano(d, addMeses(mesAtual(hoje), i), hoje));
+export const projecao = (d: Dados, hoje: ISODate, n: number) => Array.from({ length: n }, (_, i) => {
+  const p = plano(d, addMeses(mesAtual(hoje), i), hoje), meta = metaGuardar(d, p.renda);
+  // sem percentuais, o que ela disse que quer guardar vai para os desejos
+  return meta != null && semMetodo(d, p.comDivida) ? { ...p, desejos: meta } : p;
+});
 
 /** Quanto já foi separado para a caixinha dentro do mês M. */
 export function depositadoNoMes(d: Dados, c: CaixinhaId, M: YM) {
   return soma(d.lancamentos.filter((l) => l.status === 'pago' && l.tipo === 'transferencia' && l.paraId === c && noPeriodo(l.data, M)).map((l) => l.valor));
+}
+
+/** Quanto ela quer guardar no mês (valor fixo ou % do salário). Nulo se não definiu. */
+export const metaGuardar = (d: Dados, renda: number): number | null =>
+  d.metodo.guardarPct != null ? r2(renda * d.metodo.guardarPct / 100) : d.metodo.guardarMes ?? null;
+/** Tudo o que saiu das contas do dia a dia para caixinhas ou poupança no mês, menos o que voltou. */
+export function guardadoNoMes(d: Dados, M: YM) {
+  const cofre = (id?: string) => !!id && (tipoConta(d, id) === 'caixinha' || d.bancos.some((b) => b.id === id && b.tipo === 'poupanca'));
+  return Math.max(0, r2(soma(d.lancamentos.filter((l) => l.status === 'pago' && l.tipo === 'transferencia' && noPeriodo(l.data, M))
+    .map((l) => (cofre(l.paraId) ? l.valor : 0) - (cofre(l.contaId) ? l.valor : 0)))));
 }
 
 /* ---------------- quanto posso gastar ---------------- */
@@ -272,13 +305,16 @@ export function possoGastar(d: Dados, hoje: ISODate) {
   const { ini, fim } = periodo(M);
   const gasto = soma(gastosLivres(d, M).map((l) => l.valor));
   const livreMinhas = r2(p.minhas - gasto);
-  const guardar = r2(Math.max(0, p.reserva - depositadoNoMes(d, 'reserva', M)) + Math.max(0, p.desejos - depositadoNoMes(d, 'desejos', M)));
+  const meta = metaGuardar(d, p.renda);
+  const guardado = guardadoNoMes(d, M);
+  const guardar = meta != null ? r2(Math.max(0, meta - guardado)) : r2(Math.max(0, p.reserva - depositadoNoMes(d, 'reserva', M)) + Math.max(0, p.desejos - depositadoNoMes(d, 'desejos', M)));
   // o que tenho hoje menos TODAS as contas do mês que faltam pagar
   const tenho = soma(correntes(d).map((b) => saldoBanco(d, b)));
   const pend = contasPendentes(d, hoje).filter((c) => tipoConta(d, c.contaId) === 'banco');
   const aPagar = soma(pend.filter((c) => c.tipo === 'saida').map((c) => c.valor));
   const aReceber = soma(pend.filter((c) => c.tipo === 'entrada' && c.vencimento <= fim).map((c) => c.valor));
-  const previstoFim = r2(tenho + aReceber - aPagar - guardar);
+  const depoisDasContas = r2(tenho + aReceber - aPagar);
+  const previstoFim = r2(depoisDasContas - guardar);
   const livreTudo = semMetodo(d, p.comDivida);
   const debito = r2(Math.max(0, livreTudo ? previstoFim : Math.min(livreMinhas, previstoFim)));
   const semanas = Math.max(1, Math.ceil((diffDias(ini, fim) + 1) / 7));
@@ -291,7 +327,7 @@ export function possoGastar(d: Dados, hoje: ISODate) {
   const t = tetoDoCartao(d, hoje);
   const lim = t ? limiteDoCartao(d, t.cartao, hoje) : null;
   const credito = t ? r2(Math.max(0, t.espaco == null ? lim!.livre : Math.min(t.espaco, lim!.livre))) : 0;
-  return { M, plano: p, fim, tenho, aPagar, aReceber, guardar, diasRestantes, porDia, gasto, livreMinhas, previstoFim, debito, credito, semanas, semanaAtual, valorSemanal, livreSemana, fimSemana, teto: t, limite: lim, limitadoPeloSaldo: livreTudo || previstoFim < livreMinhas };
+  return { M, plano: p, fim, tenho, aPagar, aReceber, guardar, guardado, metaGuardar: meta, depoisDasContas, diasRestantes, porDia, gasto, livreMinhas, previstoFim, debito, credito, semanas, semanaAtual, valorSemanal, livreSemana, fimSemana, teto: t, limite: lim, limitadoPeloSaldo: livreTudo || previstoFim < livreMinhas };
 }
 
 export type Veredito = { ok: boolean; nivel: 'ok' | 'atencao' | 'nao'; titulo: string; frase: string };
@@ -376,9 +412,27 @@ export function infoParcelada(d: Dados, r: Recorrencia, hoje: ISODate) {
 
 /* ---------------- extrato e insights ---------------- */
 
-/** Gastos de verdade do mês do calendário (sem transferências, ajustes, vales e pagamentos de fatura), contando compras no cartão pela data. */
+/** O que ainda vai cair no mês do calendário: contas, salário, assinaturas, agendados e o pagamento das faturas. */
+export function previstosDoMes(d: Dados, hoje: ISODate, M: YM): Item[] {
+  const contas = linhaDoTempo(d, hoje, addMeses(M, 1)).filter((l) => l.status === 'previsto' && ymDe(l.data) === M);
+  const faturas = d.cartoes.flatMap((c) => faturasEmAberto(d, c, hoje).filter((f) => ymDe(f.vencimento) === M).map((f): Item => ({
+    id: `f:${c.id}@${f.F}`, virtual: true, data: f.vencimento, descricao: `Fatura ${c.nome}`, valor: f.valor, tipo: 'transferencia', categoria: 'contas',
+    contaId: c.bancoId, paraId: c.id, faturaPaga: f.F, status: 'previsto', origem: 'recorrencia',
+  })));
+  return [...contas, ...faturas].sort((a, b) => a.data.localeCompare(b.data));
+}
+
+/** Mês a que o gasto pertence: conta de todo mês conta no mês dela, mesmo paga antes ou depois. */
+export const mesDoGasto = (l: Lancamento): YM => (l.recorrenciaId && l.competencia) || ymDe(l.data);
+/** Gastos de verdade do mês (sem transferências, ajustes, vales e pagamentos de fatura), contando compras no cartão pela data. Conta paga em outro mês aparece no dia do vencimento. */
 export function gastosDoMes(d: Dados, M: YM): Item[] {
-  return d.lancamentos.filter((l) => l.tipo === 'saida' && l.status === 'pago' && l.categoria !== 'ajuste' && (tipoConta(d, l.contaId) === 'banco' || tipoConta(d, l.contaId) === 'cartao') && ymDe(l.data) === M);
+  return d.lancamentos.filter((l) => l.tipo === 'saida' && l.status === 'pago' && l.categoria !== 'ajuste' && (tipoConta(d, l.contaId) === 'banco' || tipoConta(d, l.contaId) === 'cartao') && mesDoGasto(l) === M)
+    .map((l) => {
+      if (ymDe(l.data) === M) return l;
+      const r = d.recorrencias.find((x) => x.id === l.recorrenciaId);
+      const venc = r ? dataDaRecorrencia(d, r, M) : '';
+      return { ...l, data: ymDe(venc) === M ? venc : `${M}-01` };
+    });
 }
 export function entradasDoMes(d: Dados, M: YM): Item[] {
   return d.lancamentos.filter((l) => l.tipo === 'entrada' && l.status === 'pago' && l.categoria !== 'ajuste' && tipoConta(d, l.contaId) === 'banco' && ymDe(l.data) === M);

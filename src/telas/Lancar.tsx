@@ -26,6 +26,7 @@ export function Lancar() {
   const [data, setData] = useState(hoje());
   const [local, setLocal] = useState('');
   const [agendar, setAgendar] = useState(false);
+  const [fat, setFat] = useState(''); // fatura escolhida à mão; vazio segue a data
   const [repete, setRepete] = useState(false);
   const [parcelas, setParcelas] = useState(1);
   const [chave, setChave] = useState(0);
@@ -43,6 +44,7 @@ export function Lancar() {
     setData(m?.data ?? hoje());
     setLocal(m?.local ?? '');
     setAgendar(m?.status === 'previsto');
+    { const c = d.cartoes.find((k) => k.id === m?.contaId); setFat(m?.fatura && c && m.fatura !== faturaDaCompra(m.data, c.diaFechamento) ? m.fatura : ''); }
     setRepete(false); setParcelas(1);
     setChave((k) => k + 1);
     setAberto(true);
@@ -68,7 +70,7 @@ export function Lancar() {
 
   function salvar() {
     if (!(valor > 0)) return toast('Digite um valor maior que zero.');
-    if (!conta) return toast('Cadastre um banco primeiro, em Mais > Bancos, cartões e vales.');
+    if (!conta) return toast('Cadastre um banco primeiro, em Menu > Bancos, cartões e vales.');
     if (tipo === 'transferencia' && !para) return toast('Escolha para onde vai.');
     const nome = desc.trim() || (tipo === 'transferencia' ? 'Transferência' : tipo === 'entrada' ? 'Entrada' : 'Gasto');
     const cat: Categoria = tipo === 'transferencia' ? 'pix' : tipo === 'entrada' && categoria === 'outros' ? 'renda' : categoria;
@@ -79,19 +81,21 @@ export function Lancar() {
     if (tipo === 'transferencia') {
       base.paraId = para;
       const cDest = d.cartoes.find((c) => c.id === para);
-      if (cDest) { base.faturaPaga = edit?.faturaPaga ?? addMeses(faturaDaCompra(data, cDest.diaFechamento), -1); base.categoria = 'contas'; }
+      if (cDest) { base.faturaPaga = (edit?.paraId === para ? edit?.faturaPaga : undefined) ?? addMeses(faturaDaCompra(data, cDest.diaFechamento), -1); base.categoria = 'contas'; }
     }
     if (local.trim()) base.local = local.trim();
+    if (cartao && !edit && fat) base.fatura = fat;
     if (edit) {
-      for (const k of ['fatura', 'parcela', 'recorrenciaId', 'competencia', 'observacao', 'bruto'] as const) if (edit[k] != null) (base as any)[k] = edit[k];
-      if (edit.faturaPaga) base.faturaPaga = edit.faturaPaga;
+      if (cartao) base.fatura = fat || Fcompra!;
+      for (const k of [...(cartao ? ['parcela'] as const : []), 'recorrenciaId', 'competencia', 'observacao', 'bruto'] as const) if (edit[k] != null) (base as any)[k] = edit[k];
+      if (edit.faturaPaga && base.paraId === edit.paraId) base.faturaPaga = edit.faturaPaga;
       mudar((dd) => { dd.lancamentos = dd.lancamentos.map((m) => (m.id === edit.id ? base : m)); });
       toast('Salvo');
     } else if (cartao && parcelas > 1) {
       const pv = r2(valor / parcelas);
       const grupo = novoId('g');
       mudar((dd) => {
-        for (let i = 0; i < parcelas; i++) dd.lancamentos.push({ ...base, id: novoId('l'), valor: pv, descricao: `${nome} (parcela ${i + 1} de ${parcelas})`, data: i === 0 ? data : `${addMeses(Fcompra!, i - 1)}-01`, fatura: addMeses(Fcompra!, i), parcela: { n: i + 1, total: parcelas, grupo } });
+        for (let i = 0; i < parcelas; i++) dd.lancamentos.push({ ...base, id: novoId('l'), valor: pv, descricao: `${nome} (parcela ${i + 1} de ${parcelas})`, data: i === 0 ? data : `${addMeses(fat || Fcompra!, i - 1)}-01`, fatura: addMeses(fat || Fcompra!, i), parcela: { n: i + 1, total: parcelas, grupo } });
       });
       toast(`Lançado em ${parcelas}x de ${brl(pv)}`);
     } else if (repete && tipo !== 'transferencia') {
@@ -120,15 +124,16 @@ export function Lancar() {
           onValor={(t) => { setTipo(t); if (t !== 'saida' && !d.bancos.some((b) => b.id === conta)) setConta(d.bancos[0]?.id ?? ''); }} />}
         <InputDinheiro valor={valor || undefined} onValor={setValor} grande autoFocus={!edit} rotulo="Valor" />
 
-        {tipo !== 'transferencia' && <Campo rotulo="Descrição">
+        {(tipo !== 'transferencia' || edit) && <Campo rotulo="Descrição">
           <input list="sugestoes-desc" value={desc} onInput={(e) => onDesc((e.target as HTMLInputElement).value)} placeholder={tipo === 'entrada' ? 'Ex.: Salário, freela' : 'Ex.: Uber, mercado, iFood'} />
           <datalist id="sugestoes-desc">{sugestoes.map((s) => <option value={s} />)}</datalist>
         </Campo>}
 
         <Campo rotulo={tipo === 'transferencia' ? 'De' : tipo === 'entrada' ? 'Entrou em' : 'Pago com'}>
-          {origens.length ? <Chips opcoes={origens} valor={conta} onValor={setConta} rolar /> : <p class="dica">Cadastre um banco em Mais.</p>}
+          {origens.length ? <Chips opcoes={origens} valor={conta} onValor={setConta} rolar /> : <p class="dica">Cadastre um banco no Menu.</p>}
         </Campo>
-        {cartao && Fcompra && <p class="pequeno cinza">Entra na fatura de {nomeMesAno(Fcompra)}.</p>}
+        {cartao && Fcompra && <Campo rotulo="Fatura"><select value={fat || Fcompra} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; setFat(v === Fcompra ? '' : v); }}>
+          {[...new Set([fat || Fcompra, ...Array.from({ length: 5 }, (_, i) => addMeses(Fcompra, i - 2))])].sort().map((m) => <option value={m}>{nomeMesAno(m)}</option>)}</select></Campo>}
 
         {tipo === 'transferencia' && <Campo rotulo="Para"><Chips opcoes={destinos} valor={para} onValor={setPara} rolar /></Campo>}
 

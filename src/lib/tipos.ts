@@ -72,6 +72,10 @@ export interface Metodo {
   tetoCartao: number; cartaoDoMetodoId: ID;
   reserva: { saldoInicial: number; marco: number; meta: number };
   desejosSaldoInicial: number;
+  /** valor fixo que ela quer guardar por mês; quando existe, vale no lugar das porcentagens */
+  guardarMes?: number;
+  /** ou a parte do salário que ela quer guardar, em % */
+  guardarPct?: number;
 }
 export interface Dados {
   perfil: { nome: string; pinHash?: string };

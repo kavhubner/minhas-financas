@@ -39,13 +39,13 @@ export function Desejos({ id }: { id?: string }) {
 
   return (
     <div class="tela">
-      <header class="topo"><button class="voltar" onClick={() => navegar('/mais')}><ChevronLeft size={20} /> Mais</button></header>
+      <header class="topo"><button class="voltar" onClick={() => navegar('/')}><ChevronLeft size={20} /> Início</button></header>
       <header class="topo"><h1>Desejos</h1><button class="icone-btn" aria-label="Novo desejo" onClick={() => setNovo(novoDesejo(d.desejos))}><Plus size={22} /></button></header>
       <section>
         <span class="rotulo">Guardado na caixinha</span>
         <div class="numero-grande desejos-txt"><V v={saldo} /></div>
         <p class="cinza pequeno">{fraseRitmo}</p>
-        {ritmo.atual <= 0 && ritmo.depois <= 0 && <button class="btn secundario" onClick={() => navegar('/ajustes/metodo')}>Definir quanto guardar por mês</button>}
+        {ritmo.atual <= 0 && ritmo.depois <= 0 && <button class="btn secundario" onClick={() => navegar('/ajustes/guardar')}>Definir quanto guardar por mês</button>}
         {falta > 0 && <button class="btn secundario" onClick={() => setGuardar(falta)}>Guardar <V v={falta} /> deste mês</button>}
       </section>
 

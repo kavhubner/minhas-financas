@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { ChevronDown, ChevronRight, Plus } from 'lucide-preact';
 import { useDados, hoje } from '../store';
-import { V, SeletorMes, Segmentos, Sheet, Campo, InputDinheiro, Chips, Anel, Barra, emit, toast } from '../ui/base';
+import { V, SeletorMes, Segmentos, Sheet, Campo, InputDinheiro, Chips, Anel, Barra, emit, navegar, toast, useOn } from '../ui/base';
 import { IconeCategoria } from '../ui/icones';
 import { editar } from './cadastros';
 import { pagarConta, desfazerPagamento, pularConta, preverValor } from '../acoes';
@@ -62,7 +62,7 @@ export function LinhaConta({ c, onPagar, onAbrir }: { c: Conta; onPagar: (c: Con
       <span class="conta-fim">
         <strong><V v={c.valor} sinal={c.tipo === 'entrada' ? '+' : undefined} /></strong>
         {pago ? <button class="mini-btn discreto" onClick={() => desfazerPagamento(c)}>Desfazer</button>
-          : c.status === 'previsto' ? <button class="mini-btn" onClick={() => onPagar(c)}>{c.tipo === 'entrada' ? 'Recebi' : 'Paguei'}</button> : null}
+          : c.status === 'previsto' ? <button class="mini-btn" onClick={() => onPagar(c)}>{c.tipo === 'entrada' ? 'Recebi' : 'Paguei'}</button> : <button class="mini-btn discreto" onClick={() => desfazerPagamento(c)}>Voltar</button>}
       </span>
     </div>
   );
@@ -113,7 +113,7 @@ function DoMes({ M }: { M: YM }) {
         <button class="recolhivel pad" aria-expanded={verPagas} onClick={() => setVerPagas(!verPagas)}>
           <h3 class="titulo-bloco">Já resolvidas ({pagas.length + puladas.length})</h3><ChevronDown size={20} style={{ transform: verPagas ? 'rotate(180deg)' : '' }} />
         </button>
-        {verPagas && [...pagas, ...puladas].map((c) => <LinhaConta key={c.chave} c={c} onPagar={setPagar} />)}
+        {verPagas && [...pagas, ...puladas].map((c) => <LinhaConta key={c.chave} c={c} onPagar={setPagar} onAbrir={(x) => x.status === 'pago' && x.item && emit('lancar', { mov: x.item })} />)}
       </section>}
 
       <button class="btn secundario" onClick={() => editar('recorrencias')}><Plus size={18} /> Nova conta de todo mês</button>
@@ -129,14 +129,14 @@ export function LinhaLanc({ l, semData, conta }: { l: Item; semData?: boolean; c
   const detalhe = [
     l.tipo !== 'transferencia' ? (l.categoria === 'ajuste' ? 'Ajuste' : cat(l.categoria).nome) : null,
     conta && conta === l.contaId && l.tipo !== 'transferencia' ? null : nomeConta(d, l.contaId) + (l.tipo === 'transferencia' && l.paraId ? ' → ' + nomeConta(d, l.paraId) : ''),
-    l.status === 'previsto' ? 'previsto' : null,
+    l.status === 'previsto' || l.data > hoje() ? 'previsto' : null,
     l.local || null,
   ].filter(Boolean).join(' · ');
   // vendo uma conta só, a transferência entra ou sai dela
   const sentido = l.tipo === 'transferencia' && conta ? (l.paraId === conta ? 'entrada' : 'saida') : l.tipo;
   const entrada = sentido === 'entrada';
   return (
-    <button class="linha-lista clicavel" onClick={() => !l.virtual && emit('lancar', { mov: l })}>
+    <button class="linha-lista clicavel" onClick={() => l.faturaPaga && l.virtual ? navegar(`/cartao?fatura=${l.faturaPaga}&id=${l.paraId}`) : l.virtual || (l.status === 'previsto' && l.recorrenciaId) ? emit('previsto', l) : emit('lancar', { mov: l })}>
       <IconeCategoria id={l.categoria} transf={l.tipo === 'transferencia'} tam={36} />
       <span class="ll-meio"><strong>{l.descricao}</strong><small>{semData ? '' : dataCurta(l.data) + ' · '}{detalhe}</small></span>
       <span class={'ll-valor' + (entrada ? ' ok-txt' : sentido === 'transferencia' ? ' cinza' : '')}><V v={l.valor} sinal={entrada ? '+' : sentido === 'saida' ? '−' : undefined} /></span>
@@ -166,16 +166,34 @@ export function PagarSheet({ conta, onFechar }: { conta: Conta | null; onFechar:
   );
 }
 
-function MenuConta({ conta, onFechar }: { conta: Conta | null; onFechar: () => void }) {
+/** Toque em algo previsto (extrato ou fatura): muda valor e data do mês, marca como pago, pula ou edita a conta fixa. */
+export function EditorPrevisto() {
+  const d = useDados();
+  const [conta, setConta] = useState<Conta | null>(null);
+  const [pagar, setPagar] = useState<Conta | null>(null);
+  useOn('previsto', (l: Item) => setConta({
+    chave: l.id, nome: l.descricao, valor: l.valor, vencimento: l.data, status: 'previsto', tipo: l.tipo === 'entrada' ? 'entrada' : 'saida', contaId: l.contaId,
+    recorrencia: d.recorrencias.find((r) => r.id === l.recorrenciaId), item: l,
+  }));
+  return <>
+    <MenuConta conta={conta} onFechar={() => setConta(null)} onPagar={conta && tipoConta(d, conta.contaId) === 'banco' ? () => { setPagar(conta); setConta(null); } : undefined} />
+    <PagarSheet conta={pagar} onFechar={() => setPagar(null)} />
+  </>;
+}
+
+function MenuConta({ conta, onFechar, onPagar }: { conta: Conta | null; onFechar: () => void; onPagar?: () => void }) {
+  const [data, setData] = useState('');
   const [valor, setValor] = useState(0);
   const [ultimo, setUltimo] = useState<Conta | null>(null);
-  if (conta !== ultimo) { setUltimo(conta); if (conta) setValor(conta.valor); }
+  if (conta !== ultimo) { setUltimo(conta); if (conta) { setValor(conta.valor); setData(conta.vencimento); } }
   if (!conta) return null;
   return (
     <Sheet aberto onFechar={onFechar} titulo={conta.nome}>
       <div class="form">
-        <Campo rotulo="Valor previsto só deste mês"><InputDinheiro valor={valor} onValor={setValor} /></Campo>
-        <button class="btn secundario" onClick={() => { preverValor(conta, valor); toast('Valor do mês salvo'); onFechar(); }}>Salvar valor do mês</button>
+        {onPagar && <button class="btn primario" onClick={onPagar}>{conta.tipo === 'entrada' ? 'Recebi' : 'Paguei'}</button>}
+        <Campo rotulo="Valor só deste mês"><InputDinheiro valor={valor} onValor={setValor} /></Campo>
+        {!conta.cartao && <Campo rotulo="Data só deste mês"><input type="date" value={data} onInput={(e) => setData((e.target as HTMLInputElement).value)} /></Campo>}
+        <button class="btn secundario" onClick={() => { preverValor(conta, valor, conta.cartao ? undefined : data || conta.vencimento); toast('Salvo só neste mês'); onFechar(); }}>Salvar só neste mês</button>
         {conta.recorrencia && <button class="btn secundario" onClick={() => { pularConta(conta); onFechar(); }}>Não tem neste mês (pular)</button>}
         {conta.recorrencia && <button class="link" onClick={() => { onFechar(); editar('recorrencias', conta.recorrencia); }}>Editar a conta fixa (todos os meses)</button>}
       </div>

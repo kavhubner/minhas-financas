@@ -6,7 +6,7 @@ import { Rosca, Barras, AreaEmpilhada } from '../ui/graficos';
 import { IconeCategoria } from '../ui/icones';
 import { LinhaLanc } from './Contas';
 import {
-  gastosDoMes, entradasDoMes, porCategoria, porDia, ondeMaisGastei, infoParcelada, projecao, saldoCaixinha, limparDescricao,
+  gastosDoMes, mesDoGasto, entradasDoMes, porCategoria, porDia, ondeMaisGastei, infoParcelada, projecao, saldoCaixinha, limparDescricao,
 } from '../lib/motor';
 import { addMeses, dataDe, diasNoMes, toDate, ymDe } from '../lib/calendario';
 import { brlCurto, dataCurta, dataLonga, mesCurto, nomeMesAno, pct, r2 } from '../lib/formato';
@@ -33,7 +33,7 @@ export function Insights({ params }: { params: URLSearchParams }) {
   const proj = projecao(d, h, 12);
   const reserva = saldoCaixinha(d, 'reserva');
 
-  const doDia = dia ? d.lancamentos.filter((l) => l.status === 'pago' && l.data === dia) : [];
+  const doDia = dia ? [...gastos.filter((l) => l.data === dia), ...d.lancamentos.filter((l) => l.status === 'pago' && l.data === dia && (l.tipo !== 'saida' || mesDoGasto(l) === M) && !gastos.some((g) => g.id === l.id))] : [];
 
   // calendário do mês, começando no domingo
   const pad = toDate(M + '-01').getUTCDay();
@@ -63,11 +63,11 @@ export function Insights({ params }: { params: URLSearchParams }) {
     const v = (a - b) / b * 100;
     return <span class={v > 0 ? 'nao-txt' : 'ok-txt'}>{v > 0 ? '↑' : '↓'} {pct(Math.abs(v))} que o mês anterior</span>;
   };
-  const abrirCategoria = (c: string) => navegar(`/extrato?mes=${M}&cat=${c}`);
+  const abrirCategoria = (c: string) => navegar(`/extrato?mes=${M}&cat=${c}&gastos=1`);
 
   return (
     <div class="tela">
-      <header class="topo"><button class="voltar" onClick={() => navegar('/mais')}><ChevronLeft size={20} /> Mais</button></header>
+      <header class="topo"><button class="voltar" onClick={() => navegar('/')}><ChevronLeft size={20} /> Início</button></header>
       <h1>Insights</h1>
       <SeletorMes mes={M} onMes={(m) => { setM(m); setDia(null); }} max={addMeses(ymDe(h), 1)} />
       <div class="duas-col">

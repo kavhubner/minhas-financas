@@ -57,7 +57,7 @@ a { color: var(--destaque); }
 /* ---------- blocos ---------- */
 .topo { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .topo h1 + span, .topo .cinza { display: block; }
-.topo-acoes { display: flex; gap: 4px; }
+.topo-acoes { display: flex; gap: 4px; flex: none; }
 .cartao { background: var(--sup); border-radius: var(--raio); box-shadow: var(--sombra); padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .cartao.sem-pad { padding: 4px 0; gap: 0; }
 .cartao.sem-pad .linha-lista { padding-left: 16px; padding-right: 16px; }
@@ -392,3 +392,18 @@ section.centro .barra { width: 100%; }
 .desejos-faixa { display: flex; gap: 10px; overflow-x: auto; padding: 0 16px 16px; scrollbar-width: none; } .desejos-faixa::-webkit-scrollbar { display: none; }
 .desejo-mini { flex: 0 0 112px; background: var(--sup-2); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 2px; }
 .desejo-mini > span { font-size: 26px; line-height: 1.2; } .desejo-mini strong { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .desejo-mini small { font-size: 12.5px; color: var(--texto-2); }
+.guardar-linha .dinheiro { width: 136px; flex: none; }
+.ritmo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.ritmo > div { background: var(--sup); border-radius: 16px; box-shadow: var(--sombra); padding: 12px; display: flex; flex-direction: column; gap: 2px; }
+.ritmo small { font-size: 12.5px; color: var(--texto-2); } .ritmo strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+#saldos { scroll-margin-top: 24px; }
+.botoes-inicio .bloco:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.limites { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 12px; }
+.limites > span { background: var(--sup); border-radius: 16px; box-shadow: var(--sombra); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; text-align: left; }
+.limites small { font-size: 12.5px; color: var(--texto-2); } .limites strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+.teto-linha { background: var(--sup); border-radius: 16px; box-shadow: var(--sombra); margin-top: 10px; padding: 8px 14px; width: 100%; }
+.linha-lista.escolhida { background: var(--sup-2); }
+#fatura { scroll-margin-top: 12px; }
+.na-fatura-lista { padding: 0 16px 8px 64px; }
+.na-fatura { display: flex; justify-content: space-between; gap: 12px; width: 100%; min-height: 40px; align-items: center; font-size: 14px; color: var(--texto-2); text-align: left; }
+.na-fatura span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .na-fatura span:last-child { flex: none; font-variant-numeric: tabular-nums; }

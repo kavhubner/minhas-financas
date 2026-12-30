@@ -1,21 +1,22 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { Eye, EyeOff, CircleAlert, ChevronRight, Plus, RefreshCw, Wallet, CalendarCheck, ChartColumn } from 'lucide-preact';
-import { useEstado, setPrefs, mudarMes, hoje } from '../store';
+import { Eye, EyeOff, CircleAlert, ChevronRight, Plus, Settings, Wallet, CalendarCheck, ChartColumn } from 'lucide-preact';
+import { useEstado, setPrefs, mudar, mudarMes, hoje } from '../store';
 import { V, Sheet, Segmentos, InputDinheiro, Campo, Chips, emit, navegar, toast, Vazio } from '../ui/base';
 import { IconeCategoria } from '../ui/icones';
 import { editar } from './cadastros';
+import { MenuApp } from './Mais';
 import { ajustarSaldo, atualizarVale, separarNaCaixinha } from '../acoes';
 import {
-  saldoBanco, saldoTotal, saldoPrevisto, fatura, faturaAberta, faturasEmAberto, possoGastar, alertas, verificarGasto, gastosDoMes, porCategoria,
+  saldoBanco, saldoTotal, saldoPrevisto, ultimoMesPago, fatura, faturaAberta, faturasEmAberto, possoGastar, alertas, verificarGasto, gastosDoMes, porCategoria,
   depositadoNoMes, periodo, bancosDe, contasPendentes, correntes, semMetodo, vales, type Veredito,
 } from '../lib/motor';
-import { mesAtual, ymDe } from '../lib/calendario';
+import { addMeses, mesAtual, ymDe } from '../lib/calendario';
 import { dataCurta, dataLonga, ddmm, diaSemana, nomeMes, r2 } from '../lib/formato';
 import { CORES_CAIXINHA } from '../lib/categorias';
 import type { Banco, CaixinhaId } from '../lib/tipos';
 
-export function Inicio() {
+export function Inicio({ menu = false }: { menu?: boolean }) {
   const { dados: d, prefs, ultimoBackupEm } = useEstado();
   const h = hoje();
   const [banco, setBanco] = useState<Banco | null>(null);
@@ -25,7 +26,7 @@ export function Inicio() {
 
   if (!d.bancos.length) return (
     <div class="tela">
-      <Topo nome={d.perfil.nome} />
+      <Topo nome={d.perfil.nome} menu={menu} />
       <Vazio emoji="🏦" frase="Vamos começar pelos seus bancos.">
         <button class="btn primario" onClick={() => navegar('/atualizar')}>Tenho um arquivo com meus dados</button>
         <button class="btn secundario" onClick={() => editar('bancos')}>Adicionar banco</button>
@@ -38,14 +39,15 @@ export function Inicio() {
   const gastos = porCategoria(gastosDoMes(d, mesCal)).total;
   const pendentes = contasPendentes(d, h).filter((c) => c.tipo === 'saida');
   const totalContas = pendentes.reduce((a, c) => a + c.valor, 0);
+  const pagoAte = ultimoMesPago(d, h);
   const atrasadas = pendentes.filter((c) => c.vencimento < h).length;
   const desejos = d.desejos.filter((x) => !x.realizadoEm).sort((a, b) => a.ordem - b.ordem);
-  const negativo = g.previstoFim < 0;
+  const negativo = g.depoisDasContas < 0;
   const urgentes = alertas(d, h, ultimoBackupEm).filter((a) => a.nivel === 'nao' && !/venceu/.test(a.texto));
 
   return (
     <div class="tela">
-      <Topo nome={d.perfil.nome}>
+      <Topo nome={d.perfil.nome} menu={menu}>
         <button class="icone-btn" aria-label={prefs.esconderValores ? 'Mostrar valores' : 'Esconder valores'} onClick={() => setPrefs({ esconderValores: !prefs.esconderValores })}>
           {prefs.esconderValores ? <EyeOff size={22} /> : <Eye size={22} />}
         </button>
@@ -70,10 +72,9 @@ export function Inicio() {
       {urgentes.map((a) => <button class={'alerta ' + a.nivel} onClick={() => navegar('/contas')}><CircleAlert size={20} /><span>{a.texto}</span></button>)}
 
       <div class="botoes-inicio">
-        <Bloco I={Wallet} nome={negativo ? 'Falta para as contas' : 'Livre para gastar'} valor={negativo ? -g.previstoFim : g.debito} nota={negativo ? undefined : `até ${ddmm(g.fim)}`} alerta={negativo} onClick={() => setLivre(true)} />
-        <Bloco I={CalendarCheck} nome="Próximas contas" valor={totalContas} nota={atrasadas ? `${atrasadas} ${atrasadas === 1 ? 'atrasada' : 'atrasadas'}` : pendentes.length ? `${pendentes.length} a pagar` : 'tudo pago'} alerta={atrasadas > 0} onClick={() => navegar('/contas')} />
+        <Bloco I={Wallet} nome={negativo ? 'Falta para as contas' : 'Livre para gastar'} valor={negativo ? -g.depoisDasContas : g.debito} nota={negativo ? undefined : <><V v={g.porDia} /> por dia</>} alerta={negativo} onClick={() => setLivre(true)} />
+        <Bloco I={CalendarCheck} nome="Próximas contas" valor={totalContas} nota={atrasadas ? `${atrasadas} ${atrasadas === 1 ? 'atrasada' : 'atrasadas'}` : pendentes.length ? `${pendentes.length} a pagar` : pagoAte ? `${nomeMes(pagoAte).toLowerCase()} pago` : 'nada a pagar'} alerta={atrasadas > 0} onClick={() => navegar(pagoAte ? `/contas?mes=${addMeses(pagoAte, 1)}` : '/contas')} />
         <Bloco I={ChartColumn} nome={`Gastos de ${nomeMes(mesCal).toLowerCase()}`} valor={gastos} nota="ver gráficos" onClick={() => navegar('/insights')} />
-        <Bloco I={RefreshCw} nome="Atualizar" nota="extratos e vales" onClick={() => navegar('/atualizar')} />
       </div>
 
       <section class="cartao sem-pad" aria-label="Lista de desejos">
@@ -101,7 +102,7 @@ function CardConta({ cor, nome, tipo, valor, onClick }: { cor: string; nome: str
   );
 }
 
-function Bloco({ I, nome, valor, nota, alerta, onClick }: { I: any; nome: string; valor?: number; nota?: string; alerta?: boolean; onClick: () => void }) {
+function Bloco({ I, nome, valor, nota, alerta, onClick }: { I: any; nome: string; valor?: number; nota?: any; alerta?: boolean; onClick: () => void }) {
   return (
     <button class="bloco" onClick={onClick}>
       <span class="bloco-topo"><I size={20} /><ChevronRight size={16} /></span>
@@ -118,19 +119,28 @@ function DetalheLivre({ aberto, onFechar, onVerificar, onAjustar }: { aberto: bo
   if (!aberto) return null;
   const h = hoje(), M = mesAtual(h);
   const g = possoGastar(d, h), p = g.plano;
+  const poupado = r2(saldoTotal(d) - g.tenho);
+  const falta = g.depoisDasContas < 0;
+  const livre = falta ? g.depoisDasContas : g.debito;
   const linha = (nome: string, v: number, sinal?: '+' | '−') => <div class="linha-lista compacta"><span class="ll-meio"><strong>{nome}</strong></span><span class="ll-valor"><V v={v} sinal={sinal} /></span></div>;
   return (
-    <Sheet aberto onFechar={onFechar} titulo={`Livre até ${ddmm(g.fim)}`} rodape={<button class="btn primario" onClick={onVerificar}>Posso gastar?</button>}>
+    <Sheet aberto onFechar={onFechar} titulo={falta ? 'Falta para as contas' : 'Livre para gastar'} rodape={<button class="btn primario" onClick={onVerificar}>Posso gastar?</button>}>
       <div class="pilha">
-        <div class={'numero-grande' + (g.previstoFim < 0 ? ' nao-txt' : '')}><V v={g.previstoFim < 0 ? g.previstoFim : g.debito} /></div>
+        <div class={'numero-grande' + (falta ? ' nao-txt' : '')}><V v={livre} /></div>
         <div class="cartao">
-          {linha('Nas contas', g.tenho)}
+          {linha('Total nas contas', saldoTotal(d))}
+          {poupado > 0 && linha('Na poupança', poupado, '−')}
           {g.aReceber > 0 && linha('Vai entrar', g.aReceber, '+')}
           {linha('Contas a pagar', g.aPagar, '−')}
-          {g.guardar > 0 && linha('Para guardar', g.guardar, '−')}
-          {g.debito > 0 && linha('Por dia', g.porDia)}
-          {g.teto && linha('Livre no crédito', g.credito)}
+          <label class="linha-lista compacta guardar-linha"><span class="ll-meio"><strong>Quero guardar</strong>{d.metodo.guardarPct != null && <small>{d.metodo.guardarPct}% do salário</small>}{g.guardado > 0 && <small>já guardou <V v={g.guardado} /></small>}</span>
+            <InputDinheiro valor={(g.metaGuardar ?? r2(g.guardar + g.guardado)) || undefined} onValor={(v) => mudar((x) => { x.metodo.guardarMes = r2(v || 0); delete x.metodo.guardarPct; })} rotulo="Quanto quero guardar este mês" /></label>
         </div>
+        {!falta && <div class="ritmo">
+          <div><small>Por dia</small><strong><V v={g.porDia} /></strong></div>
+          <div><small>Por semana</small><strong><V v={r2(Math.min(g.debito, g.porDia * 7))} /></strong></div>
+          <div><small>Até o salário</small><strong>{g.diasRestantes} {g.diasRestantes === 1 ? 'dia' : 'dias'}</strong></div>
+        </div>}
+        {!falta && g.guardar > g.depoisDasContas && <p class="pequeno nao-txt">Só dá para guardar <V v={g.depoisDasContas} />.</p>}
         {(!semMetodo(d, p.comDivida) || p.ajustado) && <div class="cartao">
           <div class="destaque-topo"><h3 class="titulo-bloco">Plano de {nomeMes(M).toLowerCase()}</h3><button class="link" onClick={onAjustar}>Ajustar</button></div>
           <LinhaPlano nome="Entrou" valor={p.renda + p.extras} />
@@ -203,9 +213,9 @@ function AjusteMes({ aberto, onFechar }: { aberto: boolean; onFechar: () => void
   );
 }
 
-function Topo({ nome, children }: { nome: string; children?: ComponentChildren }) {
+function Topo({ nome, menu, children }: { nome: string; menu: boolean; children?: ComponentChildren }) {
   const h = hoje();
-  return <header class="topo"><div><h1>{nome ? `Oi, ${nome}` : 'Oi!'}</h1><span class="cinza">{diaSemana(h)}, {dataLonga(h)}</span></div>{children}</header>;
+  return <header class="topo"><div><h1>{nome ? `Oi, ${nome}` : 'Oi!'}</h1><span class="cinza">{diaSemana(h)}, {dataLonga(h)}</span></div><div class="topo-acoes">{children}<button class="icone-btn" aria-label="Menu" onClick={() => navegar('/mais')}><Settings size={22} /></button></div><MenuApp aberto={menu} /></header>;
 }
 
 function PainelBanco({ banco, onFechar }: { banco: Banco | null; onFechar: () => void }) {
